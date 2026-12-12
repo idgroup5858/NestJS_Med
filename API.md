@@ -1,0 +1,196 @@
+# XORAZM VITA MED API
+
+Manzil: `http://<server>:3077/api`. JSON. Pul — butun so'm, vaqt — ISO satr, sana — `"YYYY-MM-DD"`, oy —
+`"YYYY-MM"`. Turlar (`Patient`, `Visit`, `Order`…) — `src/domain/types.ts`, kirish ma'lumotlari —
+`src/domain/inputs.ts`.
+
+**Kirish.** `POST /auth/login` → `Authorization: Bearer <token>` (24 soat). Rollar: **A** — admin, **Q** —
+qabulxona/kassa (`reception`), **V** — vrach (`doctor`), **H** — hamshira (`nurse`), **L** — laboratoriya (`lab`),
+**D** — diagnostika (`diagnostics`), **F** — fizioterapiya/massaj (`physio`), **X** — istalgan xodim, **ochiq** —
+tokensiz.
+
+**O'zgartiruvchi amal javobi:** `{ result, patch }`. `patch` = `{ rev, upsert?: { <to'plam>: [...] }, remove?:
+{ <to'plam>: [id] }, settings?, counters?, reload? }` — xuddi shu patch Socket.IO bilan boshqa xodimlarga ham ketadi.
+Pastdagi jadvalda "→" dan keyin `result` yozilgan (yozilmagan bo'lsa — `null`).
+
+**Qisman yangilash:** `{ patch: {...}, unset?: ["maydon"] }` — `unset` dagi maydonlar bo'shatiladi (faqat ruxsat
+etilganlari: bemorda `PATIENT_UNSET`, qabulda `VISIT_UNSET`, sozlamalarda `SETTINGS_UNSET`).
+
+**Xato javobi:** `{ statusCode, code, message, text: { uz, ru }, detail? }`. `code` — mashina uchun, `text` —
+foydalanuvchiga (tanlangan tilda), `message` — o'zbekcha. Validatsiya xatosi — `invalid_input` (`detail`:
+`items.0.serviceId: ...`). Noma'lum maydonlar jimgina tashlanadi. Kodlar — `src/common/errors.ts`. Umumiy
+qoidalar: pul — butun son, 0 … 1 000 000 000; sana — haqiqiy kalendar sanasi (1900–2100); qisman yangilashda
+`null` yuborilmaydi (bo'shatish — `unset`); juda katta tana (masalan, rasm) — `too_large` (413); ekrandagi
+ma'lumot eskirgan bo'lsa (boshqa xodim o'zgartirgan) — `stale` (409).
+
+**Takroriy so'rovdan himoya.** O'zgartiruvchi so'rovga `Idempotency-Key: <16–100 belgi: A-Z a-z 0-9 _ ->` sarlavhasi
+qo'shilsa, server amal javobini shu kalit bilan saqlaydi (xodim bo'yicha, 24 soat; amal bilan bitta tranzaksiyada).
+Xuddi shu so'rov qayta kelsa (javob yo'lda yo'qolgan, tugma ikki marta bosilgan) amal qayta bajarilmaydi — saqlangan
+`{ result, patch }` qaytadi. Kalit boshqa so'rov bilan (yo'li yoki tanasi boshqa) kelsa yoki shakli noto'g'ri bo'lsa —
+`invalid_input`. Xato bilan tugagan amal saqlanmaydi (qayta yuborilsa — qayta bajariladi). `/auth/*`, `/demo/*`,
+`/hr/*`, `/faceid/*` da kalit e'tiborga olinmaydi. Web ilova buni o'zi qiladi (`src/api/http.ts`): tarmoq uzilsa
+so'rovni shu kalit bilan 2 martagacha qayta yuboradi, foydalanuvchi qayta bossa ham (10 daqiqa ichida) o'sha kalit
+ketadi.
+
+## Kirish, holat
+
+| Endpoint | Rol | Tana / izoh |
+| --- | --- | --- |
+| `GET /health` | ochiq | `{ ok, time, tz }` — web ilova kompyuter soatini shu bilan solishtiradi (farq katta bo'lsa server vaqtidan foydalanadi va ogohlantiradi) |
+| `GET /auth/login-info` | ochiq | `{ clinic: { name, legalName, address, phone }, demo, staff?, faceIdRequired? }` — `staff` (tezkor kirish) faqat `DEMO=1` da, `faceIdRequired: true` — FaceID yoqilgan bo'lsa |
+| `POST /auth/login` | ochiq | `{ login, password }` → `{ token, staff }` — `wrong_login` (nofaol xodim ham). To'g'ri kirishdan keyin brauzerga `med_device` cookie (HttpOnly, 180 kun, faqat `/api/auth`) beriladi — shu brauzer shu login uchun "ishonchli qurilma". Noto'g'ri urinishlar chegarasi (to'g'rilari sanalmaydi; oshsa — `too_many_attempts`): ishonchli qurilmadan — qurilma + login bo'yicha 15 daqiqada 10 ta; boshqa brauzerlardan — IP + login bo'yicha 10 ta va login bo'yicha jami 30 ta. Shuning uchun klinikadagi boshqa kompyuterdan (bir xil IP) parol terib ko'rish xodimning o'z kompyuterini bloklay olmaydi. FaceID yoqilgan bo'lsa — parol to'g'ri, lekin terminal o'tishi yo'q → `faceid_checkin_required` (403; admin tekshirilmaydi) |
+| `GET /auth/me` | X | joriy xodim |
+| `PATCH /auth/profile` | X | `{ fullName, phone, photo? }` — o'z profili (rol, login, ulush — faqat admin orqali) |
+| `POST /auth/password` | X | `{ current, next }` → `{ ok: true, token }` — xodimning barcha eski tokenlari bekor bo'ladi (boshqa tab/qurilmalar qayta kiradi), shu so'rov egasi yangi `token` bilan davom etadi. `wrong_password`, `weak_password` (< 4), `same_password`; noto'g'ri joriy parol 15 daqiqada 10 marta → `too_many_attempts` |
+| `GET /snapshot` | X | `{ rev, db }` — butun holat (`Db`, parollarsiz) |
+| `POST /demo/reset` | A | faqat `DEMO=1` (`demo_disabled`): demo ma'lumotlarni qayta yaratish → `{ rev }`, socketga `patch { reload: true }` |
+
+## Qabulxona va kassa
+
+| Endpoint | Rol | Tana / izoh |
+| --- | --- | --- |
+| `POST /patients` | Q, A, V | `PatientInput` (`id`, `cardNo`, `createdAt`, `createdBy` — serverda) → `Patient` |
+| `PATCH /patients/:id` | Q, A, V | `{ patch: Partial<PatientInput>, unset? }` |
+| `POST /visits` | Q, A | `{ patientId, doctorId, intent? }` → `Visit` (navbat raqami, narx, qayta ko'rik bepulmi — serverda). Vrach faol bo'lmasa `not_found` |
+| `POST /visits/:id/cancel` | Q, A | faqat kutayotgan va to'lanmagan qabul — `cannot_cancel` |
+| `POST /orders` | Q, A, V | `{ patientId, items: [{ serviceId, qty?, units?, note? }], visitId?, stayId? }` → `Order[]` — `wrong_patient`; `stayId` — faol statsionar (chiqishda hisoblanadi) |
+| `POST /orders/:id/cancel` | Q, A | to'lanmagan yo'llanma yoki seanssiz statsionar yo'llanmasi — `cannot_cancel` |
+| `POST /payments` | Q, A | `{ patientId, visitIds, orderIds, checkout: { method, split?, discount? } }` → `Payment` — `nothing_to_pay`, `wrong_patient`, `payment_invalid` (`detail`: sabab — chegirma limiti, aralash to'lov yig'indisi…); tanlanganlardan biri shu orada to'langan / bekor qilingan bo'lsa yoki foizli chegirma serverdagi summadan boshqacha hisoblangan bo'lsa — `stale` (409, ekranni yangilab qayta urinish) |
+| `POST /stays/:id/settle` | Q, A | `{ checkout }` → `Payment` — chiqarilgan bemorning yakuniy hisobi (palata kunlari + statsionar yo'llanmalari) — `not_discharged`, `already_settled` |
+
+`checkout.method`: `cash` / `card` / `transfer` / `mixed` (`split: [{ method, amount }]`, yig'indisi to'lov
+summasiga teng). `discount`: `{ amount, percent?, reason }` (sabab majburiy) — sozlamalardagi `maxDiscountPercent`
+dan oshmaydi. To'lov qatorlari va summa serverda narxlardan qayta hisoblanadi (`src/domain/payments.ts`), brauzer
+yuborgan summaga ishonilmaydi; xodimlar ulushi — oylik yopilganda (`payrollMonth`).
+
+## Vrach
+
+| Endpoint | Rol | Tana / izoh |
+| --- | --- | --- |
+| `POST /visits/:id/start` | V, A | `not_owner` (boshqa vrachniki, admin mumkin), `visit_unpaid`, `visit_cancelled` |
+| `PATCH /visits/:id` | V, A | `{ patch: { complaints?, anamnesis?, examination?, vitals?, diagnoses?, recommendations?, nextVisitDate? }, unset? }` |
+| `POST /visits/:id/finish` | V, A | qabulni yakunlash |
+| `POST /stays` | V, A | `{ patientId, visitId?, roomId, bed, withCompanion, emergency, transport, diagnosis }` → `Stay` — `already_admitted`, `bed_taken`, `room_inactive` |
+| `POST /stays/:id/move` | V, A | `{ roomId, bed, withCompanion? }` — boshqa palata/o'ringa o'tkazish — `bed_taken`, `stay_closed` |
+| `POST /stays/:id/diary` | V, A | `{ text }` — kundalik yozuvi |
+| `POST /stays/:id/discharge` | V, A | `{ finalDiagnosis, outcome }` — faol tayinlovlar to'xtatiladi |
+| `POST /prescriptions` | V, A | `{ patientId, stayId?, visitId?, drug, dose, route, times: ["08:00", "20:00"], startDate, days, note? }` → `Prescription` — statsionar bo'lsa faol va shu bemorniki (`stay_closed`, `wrong_patient`) |
+| `POST /prescriptions/:id/stop` | V, A | tayinlovni to'xtatish |
+| `GET /icd10?q=&limit=` | X | MKB-10 (to'liq ro'yxat, nomlari rus tilida) bo'yicha qidiruv → `{ items: [{ code, name }] }`. `q` — 1…100 belgi (kod yoki so'z: `I10`, `i10`, `Ш10`, `гиперт`), `limit` — 1…50 (standart 20). Tartib: aynan kod, kod boshi, so'z boshlari, matn ichida. Bo'sh / uzun `q` — `invalid_input` |
+
+## Ijrochilar (laboratoriya, UZI/EKG, fizio, massaj, qo'shimcha toifalar)
+
+Yo'llanma toifasi ijrochi roliga mos bo'lishi kerak (`wrong_executor`); bekor qilingan yoki to'lanmagan yo'llanma —
+`order_closed`.
+
+| Endpoint | Rol | Tana / izoh |
+| --- | --- | --- |
+| `POST /orders/:id/start` | L, D, F, H, V, A | ishni boshlash |
+| `PUT /orders/:id/lab` | L, A | `{ result: LabResult, done }` — `done: false` — qoralama, `true` — tayyor (blanka) |
+| `PUT /orders/:id/protocol` | D, A | `{ result: ProtocolResult, done }` — UZI / EKG xulosasi |
+| `POST /orders/:id/sessions` | L, D, F, H, V, A | `{ note? }` → `Order` — seans (fizio, massaj, qo'shimcha toifa); `qty` ga yetganda yo'llanma `done` |
+| `DELETE /orders/:id/sessions/last?count=N` | L, D, F, H, V, A | oxirgi seansni bekor qilish. `count` — ekranda ko'rilgan seanslar soni: serverdagi bilan farq qilsa (orada boshqa xodim seans qo'shgan / bekor qilgan) — `stale`. Seans qolmasa yo'llanma "boshlanmagan" holatga qaytadi (ijrochi va boshlanish vaqti tozalanadi) |
+
+## Hamshira
+
+| Endpoint | Rol | Tana / izoh |
+| --- | --- | --- |
+| `POST /nurse/shift/open` | H | smenani ochish → `NurseShift` (ochiq bo'lsa — o'sha). FaceID yoqilgan bo'lsa — oxirgi o'tish «Kirish», 10 daqiqa ichida, aks holda `faceid_checkin_required` (403) |
+| `POST /nurse/shift/close` | H | `{ note? }`. FaceID yoqilgan bo'lsa — oxirgi o'tish «Chiqish», 10 daqiqa ichida, aks holda `faceid_checkout_required` (403) |
+| `POST /nurse/tasks` | H | `{ rxId, date, time, status, note? }` — tayinlov vaqtini belgilash. `shift_required`, `task_date` (faqat bugun), `task_marked` (allaqachon belgilangan), tayinlov topilmasa — `not_found` |
+| `DELETE /nurse/tasks/:key` | H | belgini olib tashlash (`key` = `<rxId>\|<sana>\|<vaqt>`, URL-kodlangan) — `shift_required`, `not_own_mark` (boshqa hamshiraning belgisi), belgi topilmasa — `not_found` |
+
+## Admin: xodimlar, sozlamalar, toifalar
+
+| Endpoint | Rol | Tana / izoh |
+| --- | --- | --- |
+| `PUT /staff/:id` | A | `Staff` + `password?` (yangi xodimga majburiy, ≥ 4; bo'sh — o'zgarmaydi) → `Staff`. `employeeNo?` — tabel raqami (FaceID, 1 … 999 999 999, takrorlanmaydi — `employee_no_taken`) — `login_taken`, `weak_password`, `self_action`, `last_admin`. Yangi parol yoki nofaol qilish — xodimning barcha tokenlari bekor bo'ladi (admin o'z parolini o'zgartirsa, web ilova yangi parol bilan qayta kiradi) |
+| `PUT /staff/:id/share-percent` | A | `{ percent: number \| null }` — ko'rik ulushi (null — standart) |
+| `PUT /staff/:id/referral-percents` | A | `{ percents: { <toifa>: foiz } \| null }` — yo'llanma ulushlari toifa bo'yicha |
+| `PATCH /settings` | A | `{ patch: Partial<ClinicSettings>, unset? }` — `faceIdRequired: true / false` — FaceID ni yoqish / o'chirish |
+| `PUT /specialties/:id`, `DELETE /specialties/:id` | A | `{ id, name: { uz, ru }, roles, active }` — nomi xodimlardagi nusxada ham yangilanadi; o'chirish — `specialty_in_use` |
+| `PUT /categories/:id`, `DELETE /categories/:id` | A | qo'shimcha xizmat toifasi `ServiceCategoryDef` (o'rnatilganlarini o'zgartirib bo'lmaydi) — `category_has_services`, `category_has_orders` |
+
+## HR tizimi va FaceID
+
+Klinikada FaceID terminali ulangan kompyuterda **Vita Med HR** (`NestJS_MEDHR` + `ReactJS_MEDHR` + `ElectronJS_MEDHR`)
+ishlaydi: terminalda **«Kirish» / «Chiqish»** bosib o'tilgan hodisalarni navbat orqali shu serverga yuboradi (server
+yo'q bo'lsa — kutadi, keyin; 24 soatdan eskisi tashlanadi). HR so'rovlarida xodim tokeni emas, klinika kaliti:
+`X-Hr-Key: med.<maxfiy qism>` (Sozlamalar → FaceID → «HR kaliti»); kalit noto'g'ri — `unauthorized` (401). Kalit va
+o'tishlar snapshot'ga kirmaydi.
+
+Sozlamalarda `faceIdRequired` yoqilgan bo'lsa (xodimning **oxirgi** o'tishiga qarab, admin tekshirilmaydi):
+
+- **tizimga kirish** — «Kirish» 16 soat ichida yoki «Chiqish» 10 daqiqa ichida (`faceid_checkin_required`);
+- **hamshira smenasini ochish** — «Kirish» 10 daqiqa ichida (`faceid_checkin_required`);
+- **smenani yopish** — «Chiqish» 10 daqiqa ichida (`faceid_checkout_required`).
+
+Xodim o'tishi tabel raqami (`Staff.employeeNo`) bo'yicha topiladi — terminal / HR'dagi raqam bilan bir xil bo'lishi kerak.
+
+| Endpoint | Rol | Tana / izoh |
+| --- | --- | --- |
+| `GET /hr/ping` | HR kaliti | → `{ clinic: { name } }` — HR "Sinov" va har 5 daqiqadagi "tirikman" (`hrSeenAt` yangilanadi) |
+| `POST /hr/events` | HR kaliti | `{ events: [{ employeeNo, occurredAt, status, device? }] }` (≤ 200) → `{ saved, ignored }` (200). Faqat `checkIn` / `checkOut` va tabel raqami faol xodimnikiga mos kelganlari saqlanadi (boshqasi — `ignored`, xato emas); takrori (xodim + vaqt) tashlanadi; kelajakdagi vaqt — qabul qilingan vaqt bilan. Shakli noto'g'ri — `invalid_input` |
+| `GET /faceid` | A | `FaceIdState`: `{ keyHint, hrSeenAt, recent }` — kalit ko'rinishi (`med.…a1b2`), HR oxirgi bog'langan vaqt, oxirgi 10 ta o'tish |
+| `GET /faceid/hr-key` | A | `{ key }` — to'liq kalit (yo'q bo'lsa yaratiladi) |
+| `POST /faceid/hr-key` | A | `{ key }` — yangi kalit (200); eskisi bilan HR endi ulana olmaydi |
+
+## Admin: katalog
+
+| Endpoint | Rol | Tana / izoh |
+| --- | --- | --- |
+| `PUT /catalog/services/:id` | A | `Service` (toifa mavjud bo'lishi kerak) |
+| `PUT /catalog/labTests/:id` | A | `LabTest` (ko'rsatkichlar va me'yorlar). `nameUz?` — tahlil va ko'rsatkichning o'zbekcha nomi (≤ 300; bo'lmasa ekranda rus tilidagi `name`; blanka doim rus tilida) |
+| `PUT /catalog/protocols/:id` | A | `ProtocolTemplate`. Shablon va maydon `id` lari — `A-Z a-z 0-9 _ -` (nuqtasiz: natija kalitlari `<shablon>.<maydon>`), maydon `id` lari shablon ichida takrorlanmaydi; nom, bo'lim va maydon nomlari bo'sh emas; tanlov maydonida kamida bitta, takrorlanmaydigan variant, `normal` — variantlardan biri. Aks holda `invalid_input` |
+| `PUT /catalog/floors/:id`, `/roomTypes/:id`, `/rooms/:id` | A | qavat, palata turi, palata (qavat va tur mavjud bo'lishi kerak). Bemor yotgan palatani nofaol qilish yoki o'rinlar sonini band o'rindan kam qilish — `room_occupied` (`detail`: `active` / `capacity`) |
+| `DELETE /catalog/:key/:id` | A | `key`: yuqoridagilardan biri — ishlatilayotgan bo'lsa (palata — statsionar tarixida, xizmat — yo'llanmalarda, tahlil shabloni — xizmatda, UZI/EKG shabloni — xizmatda yoki saqlangan natijada) `in_use` (`detail`: `services` / `orders` / `rooms` / `stays`; o'rniga nofaol qiling) |
+
+Tanadagi `id` yo'ldagi `:id` bilan bir xil bo'lishi kerak (`invalid_input`).
+
+## Oylik
+
+| Endpoint | Rol | Tana / izoh |
+| --- | --- | --- |
+| `POST /payroll/close` | A | `{ month: "2026-11", staffIds? }` → yopilgan yozuvlar soni (`number`) — oyni yopish (ulushlar serverda hisoblanadi); kelajakdagi oy — `invalid_input` |
+| `POST /payroll/:id/paid` | A | `{ paid }` |
+| `POST /payroll/:id/reopen` | A | qayta ochish — `payroll_paid` |
+
+## Ochiq natija (blankadagi QR)
+
+| Endpoint | Rol | Tana / izoh |
+| --- | --- | --- |
+| `GET /public/results/:ids` | ochiq | `ids` — vergul bilan, 50 tagacha → `{ settings, db: { orders, patients, services, labTests, protocols, staff, categories } }`. Bemor: familiya + ismning bosh harfi, jinsi, tug'ilgan sanasi (telefon, manzil, karta raqami yo'q); bekor qilinganlar, hali tayyor bo'lmagan (qoralama) natijalar va boshqa bemorning yo'llanmalari chiqmaydi. IP dan daqiqasiga 60 ta |
+
+## Socket.IO
+
+Shu portda (`/socket.io`). Ulanish: `io(url, { auth: { token } })`.
+
+| Voqea | Ma'lumot |
+| --- | --- |
+| `ready` | `{ rev }` — ulangandan keyin serverdagi joriy `rev` (oraliq yo'qolganini bilish uchun) |
+| `patch` | `Patch` — har bir o'zgartiruvchi amaldan keyin (amalni bajargan xodimga ham) |
+| `auth_error` | `{ code: "unauthorized" }` — token yaroqsiz yoki bekor qilingan (parol o'zgardi, xodim nofaol qilindi), ulanish uziladi |
+
+## Frontend → endpointlar
+
+Frontendda barcha amallar — `src/data/actions.ts` (HTTP — `src/api/http.ts`, socket — `src/api/realtime.ts`,
+holat — `src/data/db.ts`).
+
+| Frontend | Endpoint |
+| --- | --- |
+| `LoginPage`, `app/session.ts` | `GET /auth/login-info`, `POST /auth/login` |
+| `components/layout/DataGate` | `GET /snapshot`, socket |
+| `ReceptionPage`, `PatientFormModal` | `/patients`, `/visits`, `/orders` |
+| `CashierPage`, `InpatientsPage` | `POST /payments`, `POST /stays/:id/settle` |
+| `VisitPage`, `DoctorQueuePage`, `AdmitModal`, `PrescriptionForm` | `/visits/:id/*`, `/stays`, `/prescriptions` |
+| `IcdPicker` (tashxis tanlash) | `GET /icd10` |
+| `components/layout/DataGate` (`app/clock.ts`) | `GET /health` — kompyuter soati tekshiruvi |
+| `StayPage` | `/stays/:id/*`, `/prescriptions/:id/stop` |
+| `NurseTasksPage`, `ShiftCard`, `TaskCard` | `/nurse/*` |
+| `ExecutorQueue`, `LabResultPage`, `ProtocolPage`, `PhysioPage`, `ProceduresPage` | `/orders/:id/*` |
+| `ServicesPage`, `CategoriesModal`, `LabCatalogPage` (tahlillar, UZI/EKG shablonlari muharriri), `FloorsTab`, `RoomTypesTab`, `RoomsTab` | `/catalog/*`, `/categories/:id` |
+| `StaffPage`, `StaffModal`, `SpecialtiesModal` | `/staff/:id*`, `/specialties/:id` |
+| `SettingsPage`, `FaceIdCard` | `PATCH /settings`, `POST /demo/reset`, `/faceid*` |
+| `PayrollPage` | `/payroll/*` |
+| `ProfileModal` | `PATCH /auth/profile`, `POST /auth/password` |
+| `ResultPage` (`/r/:ids`) | `GET /public/results/:ids` |

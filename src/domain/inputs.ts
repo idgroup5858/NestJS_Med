@@ -1,0 +1,174 @@
+// AVTOMATIK NUSXA — ReactJS_Med/src/domain/inputs.ts. O'sha yerda o'zgartiring, keyin: npm run sync:domain
+import type { CheckoutInput } from './payments'
+import type {
+  CategoryPercents,
+  ClinicSettings,
+  Diagnosis,
+  ID,
+  ISODate,
+  LabResult,
+  Patient,
+  Prescription,
+  ProtocolResult,
+  Staff,
+  Stay,
+  StayOutcome,
+  TaskStatus,
+  Visit,
+} from './types'
+
+/**
+ * Amallarning kirish ma'lumotlari — frontend (`data/actions.ts`) va backend (NestJS_Med DTO lari) uchun umumiy.
+ * Amalni KIM bajargani (kassir, vrach, hamshira, ijrochi) bu yerda yo'q: server uni tokendan oladi.
+ */
+
+/**
+ * Qisman yangilash so'rovi. JSON da `undefined` yo'qoladi — shuning uchun bo'sh qilinadigan (o'chiriladigan)
+ * maydonlar `unset` ro'yxatida alohida yuboriladi (frontend: `splitPatch`).
+ */
+export interface PatchBody<T> {
+  patch: T
+  unset?: (keyof T & string)[]
+}
+
+export type PatientInput = Omit<Patient, 'id' | 'cardNo' | 'createdAt' | 'createdBy'>
+
+export type VisitPatch = Partial<
+  Pick<Visit, 'complaints' | 'anamnesis' | 'examination' | 'vitals' | 'diagnoses' | 'recommendations' | 'nextVisitDate'>
+>
+
+/** Bo'shatish mumkin bo'lgan (ixtiyoriy) maydonlar — `PatchBody.unset` da faqat shular (server ham tekshiradi). */
+export const PATIENT_UNSET = ['middleName', 'bloodGroup', 'rh', 'allergies', 'workplace', 'note'] as const satisfies readonly (keyof PatientInput)[]
+/** `diagnoses` — majburiy (bo'sh ro'yxat bo'lishi mumkin). */
+export const VISIT_UNSET = ['complaints', 'anamnesis', 'examination', 'vitals', 'recommendations', 'nextVisitDate'] as const satisfies readonly (keyof VisitPatch)[]
+export const SETTINGS_UNSET = ['defaultReferralPercent', 'referralPercents', 'maxDiscountPercent'] as const satisfies readonly (keyof ClinicSettings)[]
+
+export interface CreateVisitInput {
+  patientId: ID
+  doctorId: ID
+  intent?: Visit['intent']
+}
+
+export interface OrderItemInput {
+  serviceId: ID
+  /** fizio/massaj — seanslar soni */
+  qty?: number
+  /** massaj — bir seansdagi birliklar (Ed) */
+  units?: number
+  note?: string
+}
+
+export interface CreateOrdersInput {
+  patientId: ID
+  items: OrderItemInput[]
+  visitId?: ID
+  /** faol statsionar bemor — chiqishda hisoblanadi */
+  stayId?: ID
+}
+
+export interface LabResultInput {
+  result: LabResult
+  /** true — "Tayyor" (blanka chiqariladi), false — qoralama */
+  done: boolean
+}
+
+export interface ProtocolResultInput {
+  result: ProtocolResult
+  done: boolean
+}
+
+export interface SessionInput {
+  note?: string
+}
+
+export interface PayInput {
+  patientId: ID
+  visitIds: ID[]
+  orderIds: ID[]
+  checkout: CheckoutInput
+}
+
+export interface SettleStayInput {
+  checkout: CheckoutInput
+}
+
+export interface AdmitInput {
+  patientId: ID
+  visitId?: ID
+  roomId: ID
+  bed: number
+  withCompanion: boolean
+  emergency: boolean
+  transport: Stay['transport']
+  diagnosis: Diagnosis[]
+}
+
+export interface MoveBedInput {
+  roomId: ID
+  bed: number
+  withCompanion?: boolean
+}
+
+export interface DiaryInput {
+  text: string
+}
+
+export interface DischargeInput {
+  finalDiagnosis: Diagnosis[]
+  outcome: StayOutcome
+}
+
+/** Tayinlov: vrach (`doctorId`) — tokendan. */
+export type PrescriptionInput = Omit<Prescription, 'id' | 'createdAt' | 'status' | 'stoppedAt' | 'doctorId'>
+
+export interface CloseShiftInput {
+  note?: string
+}
+
+export interface MarkTaskInput {
+  rxId: ID
+  date: ISODate
+  time: string
+  status: TaskStatus
+  note?: string
+}
+
+/** Admin: xodimni qo'shish / tahrirlash. `password` — faqat yangi parol qo'yilganda (bo'sh — o'zgarmaydi). */
+export type StaffInput = Staff & { password?: string }
+
+/** Xodimning o'z profili. */
+export interface ProfileInput {
+  fullName: string
+  phone: string
+  photo?: string
+}
+
+export interface ChangePasswordInput {
+  current: string
+  next: string
+}
+
+export type SettingsPatch = Partial<ClinicSettings>
+
+export interface SharePercentInput {
+  /** null — standart foizga qaytarish */
+  percent: number | null
+}
+
+export interface ReferralPercentsInput {
+  /** null yoki bo'sh — hammasi standart */
+  percents: CategoryPercents | null
+}
+
+export interface ClosePayrollInput {
+  /** "2026-11" */
+  month: string
+  staffIds?: ID[]
+}
+
+export interface PayrollPaidInput {
+  paid: boolean
+}
+
+/** Admin katalogi: `PUT /api/catalog/:key/:id`, `DELETE /api/catalog/:key/:id`. */
+export type CatalogKey = 'services' | 'labTests' | 'protocols' | 'floors' | 'roomTypes' | 'rooms'
