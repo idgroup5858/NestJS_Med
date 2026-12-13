@@ -117,17 +117,17 @@ describe('LoginAttempts', () => {
       // 10 wrong passwords from the clinic IP (no cookie)
       for (let i = 0; i < LoginAttempts.LIMIT; i++) a.begin(loginKeys('admin', 'clinic', null), now)!(false);
       expect(a.begin(loginKeys('admin', 'clinic', null), now)).toBeNull();
-      // the staff member's own browser still gets in
+      // the staff member's own browser still gets in (this attempt stays in flight)
       expect(a.begin(loginKeys('admin', 'clinic', device), now)).not.toBeNull();
       // 10 more from each of two other IPs -> 30 for login-any: a new IP is refused, the trusted device is not
       for (const ip of ['ip2', 'ip3']) for (let i = 0; i < LoginAttempts.LIMIT; i++) a.begin(loginKeys('admin', ip, null), now)!(false);
       expect(a.begin(loginKeys('admin', 'ip4', null), now)).toBeNull();
-      expect(a.begin(loginKeys('admin', 'ip4', device), now)).not.toBeNull();
+      expect(a.begin(loginKeys('admin', 'ip4', device), now)).not.toBeNull(); // the second one in flight on this device
       // other logins are not affected
       expect(a.begin(loginKeys('kassa', 'clinic', null), now)).not.toBeNull();
-      // wrong passwords on the trusted device are limited per device
-      for (let i = 0; i < LoginAttempts.LIMIT - 1; i++) a.begin(loginKeys('admin', 'clinic', device), now)!(false);
-      expect(a.begin(loginKeys('admin', 'clinic', device), now)).toBeNull(); // 9 failures + 1 still in flight (above)
+      // wrong passwords on the trusted device are limited per device: 8 failures + 2 still in flight (above) = 10
+      for (let i = 0; i < LoginAttempts.LIMIT - 2; i++) a.begin(loginKeys('admin', 'clinic', device), now)!(false);
+      expect(a.begin(loginKeys('admin', 'clinic', device), now)).toBeNull();
       const other: DeviceCookie = { ...device, d: 'other678901234567890' };
       expect(a.begin(loginKeys('admin', 'clinic', other), now)).not.toBeNull();
     });

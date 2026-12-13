@@ -7,9 +7,10 @@ import { StaffRow } from '../database/entities';
 import { isBuiltinCategory } from '../domain/categories';
 import { cleanPercents, currentBed } from '../domain/clinic';
 import { nowISO } from '../domain/dates';
+import { protocolProblem, resultTemplateIds } from '../domain/protocols';
 import type { CommandResponse } from '../domain/api';
 import type { CatalogKey, PatchBody, SettingsPatch, StaffInput } from '../domain/inputs';
-import type { CategoryPercents, Db, ID, ServiceCategoryDef, Specialty, Staff } from '../domain/types';
+import type { CategoryPercents, Db, ID, ProtocolTemplate, ServiceCategoryDef, Specialty, Staff } from '../domain/types';
 import { StoreService, type Scope } from '../store/store.service';
 import { applyPatch, need, plain } from './rules';
 
@@ -51,6 +52,11 @@ export class AdminService {
   /** Qo'shish yoki yangilash (id bo'yicha, butun yozuv almashtiriladi). */
   upsertCatalog(me: Staff, key: CatalogKey, id: ID, item: CatalogItem): Promise<CommandResponse<CatalogItem>> {
     if (item.id !== id) fail('invalid_input', 'id');
+    if (key === 'protocols') {
+      // natija kaliti `<shablon>.<maydon>`: id larda nuqta yo'q, maydon id lari takrorlanmaydi, tanlovda variant bor
+      const problem = protocolProblem(item as ProtocolTemplate);
+      if (problem) fail('invalid_input', `${problem.path}: ${problem.reason}`);
+    }
     // palata: hozir yotgan bemorlar (nofaol qilinsa yoki o'rinlar kamaysa — palatalar xaritasidan "yo'qolmasin")
     const scope: Scope = key === 'rooms' ? { stays: { where: { status: 'active' } } } : {};
     return this.store.run(me, scope, (d) => {
@@ -65,7 +71,10 @@ export class AdminService {
     });
   }
 
-  /** O'chirish. Ishlatilayotgan yozuv (palatasi bor qavat / tur, bemor yotgan palata) — `in_use`. */
+  /**
+   * O'chirish. Ishlatilayotgan yozuv (palatasi bor qavat / tur, bemor yotgan palata, xizmatga bog'langan yoki saqlangan
+   * natijada qatnashgan UZI/EKG shabloni) — `in_use`.
+   */
   removeCatalog(me: Staff, key: CatalogKey, id: ID): Promise<CommandResponse<null>> {
     // palata: statsionar tarixida bor-yo'qligi (o'rinlar tarixi — jsonb); xizmat: yo'llanmalarda bor-yo'qligi
     // (tarix, cheklar va natija blankalari xizmat nomini shundan oladi — o'chirilsa, nomi yo'qoladi)
@@ -74,7 +83,10 @@ export class AdminService {
         ? { stays: { where: { beds: Raw((alias) => `${alias} @> CAST(:seg AS jsonb)`, { seg: JSON.stringify([{ roomId: id }]) }) }, take: 1 } }
         : key === 'services'
           ? { orders: { where: { serviceId: id }, take: 1 } }
-          : {};
+          : key === 'protocols'
+            ? // natija kalitlari `<shablon>.<maydon>` — shu shablon kalitlari bor birinchi buyurtma
+              { orders: { where: { protocol: Raw((alias) => `EXISTS (SELECT 1 FROM jsonb_object_keys(${alias} -> 'values') AS k WHERE starts_with(k, :prefix))`, { prefix: `${id}.` }) }, take: 1 } }
+            : {};
     return this.store.run(me, scope, (d) => {
       if (key === 'services' && d.orders.some((o) => o.serviceId === id)) fail('in_use', 'orders');
       if (key === 'floors' && d.rooms.some((r) => r.floorId === id)) fail('in_use', 'rooms');
@@ -82,6 +94,7 @@ export class AdminService {
       if (key === 'rooms' && d.stays.some((s) => s.beds.some((b) => b.roomId === id) || currentBed(s)?.roomId === id)) fail('in_use', 'stays');
       if (key === 'labTests' && d.services.some((s) => s.labTestId === id)) fail('in_use', 'services');
       if (key === 'protocols' && d.services.some((s) => s.protocolIds?.includes(id))) fail('in_use', 'services');
+      if (key === 'protocols' && d.orders.some((o) => resultTemplateIds(o).includes(id))) fail('in_use', 'orders');
       const list = d[key] as CatalogItem[];
       const i = list.findIndex((x) => x.id === id);
       if (i >= 0) list.splice(i, 1);

@@ -15,8 +15,9 @@ for (const file of FILES) {
   const next = transform(file, fs.readFileSync(path.join(from, file), 'utf8'));
   const target = path.join(to, file);
   const prev = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null;
-  if (prev !== next) {
-    fs.writeFileSync(target, next);
+  // qator oxiri (git autocrlf: Windows'da CRLF) solishtirilmaydi va saqlanadi
+  if (prev === null || prev.replace(/\r\n/g, '\n') !== next) {
+    fs.writeFileSync(target, prev?.includes('\r\n') ? next.replace(/\n/g, '\r\n') : next);
     changed += 1;
     console.log(`  yangilandi: src/domain/${file}`);
   }

@@ -11,6 +11,7 @@ import {
   findKeys,
   occupiedBed,
   ok,
+  paidOrder,
   PASSWORD,
   upserted,
   upsertedRow,
@@ -70,8 +71,8 @@ describe('admin', () => {
       {
         title: "O'ng bo'lak",
         fields: [
-          { id: 'tr.size', label: "O'lchami", kind: 'number', unit: 'mm', norm: '10–20' },
-          { id: 'tr.echo', label: 'Exogenlik', kind: 'select', options: ["o'rtacha", 'past'], normal: "o'rtacha" },
+          { id: 'tr_size', label: "O'lchami", kind: 'number', unit: 'mm', norm: '10–20' },
+          { id: 'tr_echo', label: 'Exogenlik', kind: 'select', options: ["o'rtacha", 'past'], normal: "o'rtacha" },
         ],
       },
     ],
@@ -179,6 +180,39 @@ describe('admin', () => {
       await t.rejects(() => put({ sections: [{ title: 'X', fields: [{ id: 'x', label: 'X', kind: 'date' }] }] }), 400, 'invalid_input', /kind/);
       await t.rejects(() => put({ normalConclusion: undefined }), 400, 'invalid_input', /normalConclusion/);
     });
+
+    // Result keys are `<template>.<field>`: a dot in an id, or a field id used twice, mixes up saved results.
+    it('400 invalid_input: ids with a dot or a space, duplicate field ids, blank names, bad select options', async () => {
+      const put = (extra: object) => admin.put('/api/catalog/protocols/pt_t2', { ...protocol('pt_t2'), ...extra });
+      const withFields = (...fields: object[]) => put({ sections: [{ title: "Bo'lim", fields }] });
+      const field = (extra: object = {}) => ({ id: 'f1', label: 'Maydon', kind: 'text', ...extra });
+      // the id pipe and the DTO allow a dot in ids; the protocol rule does not
+      await t.rejects(() => admin.put('/api/catalog/protocols/pt.dot', protocol('pt.dot')), 400, 'invalid_input', 'id: id');
+      await t.rejects(() => withFields(field({ id: 'a.b' })), 400, 'invalid_input', 'sections.0.fields.0.id: id');
+      await t.rejects(() => withFields(field({ id: 'a b' })), 400, 'invalid_input', 'sections.0.fields.0.id: id');
+      await t.rejects(() => withFields(field(), field({ label: 'Ikkinchi' })), 400, 'invalid_input', 'sections.0.fields.1.id: duplicate');
+      await t.rejects(
+        () => put({ sections: [{ title: 'A', fields: [field({ id: 'x' })] }, { title: 'B', fields: [field({ id: 'x' })] }] }),
+        400,
+        'invalid_input',
+        'sections.1.fields.0.id: duplicate',
+      );
+      await t.rejects(() => put({ name: '   ' }), 400, 'invalid_input', 'name: empty');
+      await t.rejects(() => put({ sections: [{ title: ' ', fields: [] }] }), 400, 'invalid_input', 'sections.0.title: empty');
+      await t.rejects(() => withFields(field({ label: '' })), 400, 'invalid_input', 'sections.0.fields.0.label: empty');
+      await t.rejects(() => withFields(field({ kind: 'select' })), 400, 'invalid_input', 'sections.0.fields.0.options: options');
+      await t.rejects(() => withFields(field({ kind: 'select', options: [] })), 400, 'invalid_input', 'options: options');
+      await t.rejects(() => withFields(field({ kind: 'select', options: ['ha', 'ha'] })), 400, 'invalid_input', 'options: options');
+      await t.rejects(() => withFields(field({ kind: 'select', options: ['ha', ' '] })), 400, 'invalid_input', 'options: options');
+      await t.rejects(() => withFields(field({ kind: 'select', options: ['ha', "yo'q"], normal: 'balki' })), 400, 'invalid_input', 'normal: normal');
+      expect((await rows('protocols')).some((x) => x.id === 'pt_t2' || x.id === 'pt.dot')).toBe(false);
+    });
+
+    it('accepts a select with one option and "normal" among the options, a "-" in ids, an empty section', async () => {
+      const body = { ...protocol('pt-t3'), sections: [{ title: 'A', fields: [{ id: 'f-1', label: 'X', kind: 'select', options: ['bor'], normal: 'bor' }] }, { title: 'B', fields: [] }] };
+      const { result } = await t.cmd(() => admin.put('/api/catalog/protocols/pt-t3', body), 200);
+      expect(result).toEqual(body);
+    });
   });
 
   describe('PUT /api/catalog/floors/:id (rules)', () => {
@@ -278,6 +312,20 @@ describe('admin', () => {
       await t.rejects(() => admin.delete('/api/catalog/roomTypes/rt_std2'), 409, 'in_use', 'rooms');
       await t.rejects(() => admin.delete('/api/catalog/labTests/oak'), 409, 'in_use', 'services');
       await t.rejects(() => admin.delete('/api/catalog/protocols/liver_gb'), 409, 'in_use', 'services');
+    });
+
+    it('409 in_use orders: a protocol that is only in a saved result (unlinked from its service)', async () => {
+      const uzi = await t.as('u_uzi');
+      await ok(admin.put('/api/catalog/protocols/pt_res', protocol('pt_res')), 200);
+      await ok(admin.put('/api/catalog/protocols/pt_re', protocol('pt_re')), 200);
+      await ok(admin.put('/api/catalog/services/svc_pt_res', service('svc_pt_res', { category: 'uzi', protocolIds: ['pt_res'] })), 200);
+      const { order } = await paidOrder(rec, 'svc_pt_res');
+      await ok(uzi.put(`/api/orders/${order.id}/protocol`, { result: { values: { 'pt_res.tr_size': '14' }, conclusion: 'Norma' }, done: true }), 200);
+      await ok(admin.put('/api/catalog/services/svc_pt_res', service('svc_pt_res', { category: 'uzi', protocolIds: [] })), 200);
+      await t.rejects(() => admin.delete('/api/catalog/protocols/pt_res'), 409, 'in_use', 'orders');
+      expect((await rows('protocols')).some((x) => x.id === 'pt_res')).toBe(true);
+      // an id that only starts the same way is not in use
+      await t.cmd(() => admin.delete('/api/catalog/protocols/pt_re'), 200);
     });
 
     it('409 in_use: a room with a patient now, or only in the history of a discharged stay', async () => {

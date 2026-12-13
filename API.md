@@ -1,6 +1,6 @@
 # XORAZM VITA MED API
 
-Manzil: `http://<server>:3077/api`. JSON. Pul — butun so'm, vaqt — ISO satr, sana — `"YYYY-MM-DD"`, oy —
+Manzil: `http://<server>:3000/api`. JSON. Pul — butun so'm, vaqt — ISO satr, sana — `"YYYY-MM-DD"`, oy —
 `"YYYY-MM"`. Turlar (`Patient`, `Visit`, `Order`…) — `src/domain/types.ts`, kirish ma'lumotlari —
 `src/domain/inputs.ts`.
 
@@ -29,8 +29,8 @@ Xuddi shu so'rov qayta kelsa (javob yo'lda yo'qolgan, tugma ikki marta bosilgan)
 `{ result, patch }` qaytadi. Kalit boshqa so'rov bilan (yo'li yoki tanasi boshqa) kelsa yoki shakli noto'g'ri bo'lsa —
 `invalid_input`. Xato bilan tugagan amal saqlanmaydi (qayta yuborilsa — qayta bajariladi). `/auth/*`, `/demo/*`,
 `/hr/*`, `/faceid/*` da kalit e'tiborga olinmaydi. Web ilova buni o'zi qiladi (`src/api/http.ts`): tarmoq uzilsa
-so'rovni shu kalit bilan 2 martagacha qayta yuboradi, foydalanuvchi qayta bossa ham (10 daqiqa ichida) o'sha kalit
-ketadi.
+so'rovni shu kalit bilan 2 martagacha qayta yuboradi; javobi kelmagan amalni foydalanuvchi qayta bossa ham (10 daqiqa
+ichida) o'sha kalit ketadi. Server javob bergach (bajarildi yoki rad etildi) xuddi shu amal — yangi amal, yangi kalit.
 
 ## Kirish, holat
 

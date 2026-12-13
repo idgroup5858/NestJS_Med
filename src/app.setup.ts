@@ -4,6 +4,7 @@ import compression from 'compression';
 import type { NextFunction, Request, Response } from 'express';
 import { appError, errorBody } from './common/errors';
 import { AllExceptionsFilter } from './common/http-exception.filter';
+import { idempotencyMiddleware } from './store/idempotency';
 
 /**
  * JSON tanasini o'qishdagi xatolar (buzilgan JSON, 10 MB dan katta) — Nest filtriga yetib bormaydi: ularsiz SPA fayllar
@@ -60,6 +61,8 @@ export function configureApp(app: NestExpressApplication): void {
   app.useBodyParser('json', { limit: '10mb' });
   app.useBodyParser('urlencoded', { limit: '10mb', extended: true });
   app.use(bodyParserErrors);
+  // `Idempotency-Key` → so'rov konteksti (tekshiruv va saqlash — `StoreService.run` da); tana o'qilgandan keyin
+  app.use(idempotencyMiddleware);
   app.useGlobalPipes(validationPipe());
   app.useGlobalFilters(new AllExceptionsFilter());
 }

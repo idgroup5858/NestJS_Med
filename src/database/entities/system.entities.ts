@@ -1,4 +1,4 @@
-import { Column, Entity, PrimaryColumn } from 'typeorm';
+import { Column, Entity, Index, PrimaryColumn } from 'typeorm';
 
 /** Postgres `bigint` matn bo'lib qaytadi — son sifatida ishlatiladi. */
 const bigintNumber = {
@@ -42,4 +42,37 @@ export class CountersRow {
 
   @Column({ type: 'varchar', length: 60 })
   seed: string;
+}
+
+/**
+ * Takroriy so'rovdan himoya: `Idempotency-Key` bilan kelgan amalning javobi (`{ result, patch }`), xodim + kalit
+ * bo'yicha. Shu kalit bilan so'rov qayta kelsa — amal bajarilmaydi, shu javob qaytadi (`StoreService.run`). Kalit
+ * boshqa yo'l / tana bilan kelsa — `invalid_input`. 24 soatdan eskisi o'chiriladi. Snapshot'ga kirmaydi.
+ */
+@Entity('idempotency_keys')
+@Index('IDX_idempotency_keys_createdAt', ['createdAt'])
+export class IdempotencyKeyRow {
+  @PrimaryColumn({ type: 'varchar', length: 120, primaryKeyConstraintName: 'PK_idempotency_keys' })
+  staffId: string;
+
+  @PrimaryColumn({ type: 'varchar', length: 100, primaryKeyConstraintName: 'PK_idempotency_keys' })
+  key: string;
+
+  @Column({ type: 'varchar', length: 10 })
+  method: string;
+
+  /** so'rov satri bilan (`/api/orders/o1/sessions/last?count=2`) */
+  @Column({ type: 'varchar', length: 500 })
+  path: string;
+
+  /** tananing SHA-256 (hex) */
+  @Column({ type: 'varchar', length: 64 })
+  bodyHash: string;
+
+  /** amal javobi `{ result, patch }` */
+  @Column({ type: 'jsonb' })
+  response: unknown;
+
+  @Column({ type: 'timestamptz', default: () => 'now()' })
+  createdAt: Date;
 }

@@ -4,7 +4,7 @@
  */
 const path = require('node:path');
 
-const FILES = ['types.ts', 'categories.ts', 'clinic.ts', 'dates.ts', 'labNorms.ts', 'payments.ts', 'inputs.ts', 'api.ts'];
+const FILES = ['types.ts', 'categories.ts', 'clinic.ts', 'dates.ts', 'labNorms.ts', 'protocols.ts', 'payments.ts', 'inputs.ts', 'api.ts'];
 
 function uiDomainDir() {
   const ui = process.env.MED_UI_DIR || path.resolve(__dirname, '..', '..', 'ReactJS_Med');

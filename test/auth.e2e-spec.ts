@@ -114,6 +114,63 @@ describe('auth, profile, snapshot', () => {
     });
   });
 
+  describe('login limits and the device cookie', () => {
+    const saved = process.env.THROTTLE;
+    // the limits are on only here (setup-env turns them off for the other tests)
+    beforeEach(() => delete process.env.THROTTLE);
+    afterEach(() => {
+      process.env.THROTTLE = saved;
+    });
+
+    const cookieOf = (res: request.Response): string => {
+      const set = ([] as string[]).concat(res.headers['set-cookie'] ?? []);
+      const found = set.find((c) => c.startsWith('med_device='));
+      if (!found) throw new Error(`no med_device cookie: ${JSON.stringify(set)}`);
+      return found;
+    };
+
+    it('a successful login sets the HttpOnly device cookie (180 days, only /api/auth, SameSite=Strict); a failed one does not', async () => {
+      const res = await t.anon.post('/api/auth/login', { login: 'qabul2', password: PASSWORD });
+      expect(res.status).toBe(200);
+      const cookie = cookieOf(res);
+      expect(cookie).toMatch(/^med_device=[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43};/);
+      expect(cookie).toMatch(/; Max-Age=15552000;/);
+      expect(cookie).toMatch(/; Path=\/api\/auth;/);
+      expect(cookie).toMatch(/; HttpOnly/);
+      expect(cookie).toMatch(/; SameSite=Strict/);
+      const failed = await t.anon.post('/api/auth/login', { login: 'qabul2', password: 'wrong' });
+      expectError(failed, 401, 'wrong_login');
+      expect(failed.headers['set-cookie']).toBeUndefined();
+    });
+
+    it('10 wrong passwords block unknown browsers; the browser that logged in before still gets in, a forged cookie does not', async () => {
+      const staff = await newStaff('cookie1');
+      const first = await t.anon.post('/api/auth/login', { login: staff.login, password: 'pass1' });
+      expect(first.status).toBe(200);
+      const device = cookieOf(first).split(';')[0];
+      for (let i = 0; i < 10; i++) expectError(await t.anon.post('/api/auth/login', { login: staff.login, password: `wrong${i}` }), 401, 'wrong_login');
+      // the right password from an unknown browser (same IP) — blocked
+      expectError(await t.anon.post('/api/auth/login', { login: staff.login, password: 'pass1' }), 429, 'too_many_attempts');
+      // a cookie that is not signed by the server — just an unknown browser
+      expectError(await t.anon.post('/api/auth/login', { login: staff.login, password: 'pass1' }).set('Cookie', `med_device=${'A'.repeat(30)}.${'B'.repeat(43)}`), 429, 'too_many_attempts');
+      // the staff member's own browser
+      const own = await t.anon.post('/api/auth/login', { login: staff.login, password: 'pass1' }).set('Cookie', device);
+      expect(own.status).toBe(200);
+      cookieOf(own);
+      // other logins are not affected
+      expect((await t.anon.post('/api/auth/login', { login: 'qabul2', password: PASSWORD })).status).toBe(200);
+    });
+
+    it('wrong passwords in the trusted browser are limited there too (10 per device + login)', async () => {
+      const staff = await newStaff('cookie2');
+      const device = cookieOf(await t.anon.post('/api/auth/login', { login: staff.login, password: 'pass1' })).split(';')[0];
+      for (let i = 0; i < 10; i++) expectError(await t.anon.post('/api/auth/login', { login: staff.login, password: `wrong${i}` }).set('Cookie', device), 401, 'wrong_login');
+      expectError(await t.anon.post('/api/auth/login', { login: staff.login, password: 'pass1' }).set('Cookie', device), 429, 'too_many_attempts');
+      // they were counted for the device only — another browser of the same IP is not blocked
+      expect((await t.anon.post('/api/auth/login', { login: staff.login, password: 'pass1' })).status).toBe(200);
+    });
+  });
+
   describe('GET /api/auth/me', () => {
     it('returns the logged-in staff member', async () => {
       const me = await ok((await t.as('u_lab')).get('/api/auth/me'), 200);

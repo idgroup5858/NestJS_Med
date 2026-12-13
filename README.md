@@ -14,7 +14,7 @@ vazifalari, laboratoriya, UZI/EKG, fizioterapiya va massaj, admin bo'lgan qo'shi
 
    ```bash
    npm install
-   npm run start:dev        # http://localhost:3077/api/health → { ok: true, time, tz }
+   npm run start:dev        # http://localhost:3000/api/health → { ok: true, time, tz }
    ```
 
    Birinchi ishga tushishda: baza yaratiladi → migratsiyalar qo'llanadi → baza bo'sh bo'lsa demo ma'lumotlar
@@ -25,11 +25,11 @@ vazifalari, laboratoriya, UZI/EKG, fizioterapiya va massaj, admin bo'lgan qo'shi
    ```bash
    cd ../ReactJS_Med
    npm install
-   npm run dev              # http://localhost:5177 — /api va /socket.io ni 3077 ga uzatadi (vite.config.ts)
+   npm run dev              # http://localhost:5177 — /api va /socket.io ni 3000 ga uzatadi (vite.config.ts)
    ```
 
    Yoki bitta port bilan: frontendda `npm run build`, keyin backend `dist` papkasini o'zi beradi
-   (`UI_DIST=../ReactJS_Med/dist`) — http://localhost:3077.
+   (`UI_DIST=../ReactJS_Med/dist`) — http://localhost:3000.
 
 **Demo kirish** (parol hammasida `1234`, kirish sahifasida tezkor tugmalar ham bor — `DEMO=1`):
 
@@ -62,7 +62,7 @@ yangilanadi) yoki server to'xtagan holda `npm run seed`.
 
 | O'zgaruvchi | Standart | Izoh |
 | --- | --- | --- |
-| `PORT` | `3077` | |
+| `PORT` | `3000` | |
 | `TZ` | `Asia/Tashkent` | server jarayoni zonasi (loglar). "Bugun", kun va oy chegaralari, qayta ko'rik muddati, hamshira vazifalari domen kodida doim klinika zonasida (`CLINIC_TZ = 'Asia/Tashkent'`, `src/domain/dates.ts`) hisoblanadi — server yoki kompyuter zonasidan qat'i nazar |
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | `localhost`, `5432`, `postgres`, —, `med` | |
 | `JWT_SECRET` | — | bo'lmasa vaqtinchalik kalit: server qayta ishga tushganda hamma qayta kiradi |
@@ -177,7 +177,7 @@ npm run migration:generate -- src/database/migrations/AddSomething
 3. Frontend: `npm ci && npm run build` (`dist` — backend o'zi beradi; boshqa domen bo'lsa `VITE_API_URL` va
    backendda `CORS_ORIGIN`).
 4. Backend: `npm ci && npm run build && pm2 start dist/main.js --name med`.
-5. nginx: hamma so'rovni `127.0.0.1:3077` ga, `/socket.io/` uchun `Upgrade`/`Connection` sarlavhalari bilan.
+5. nginx: hamma so'rovni `127.0.0.1:3000` ga, `/socket.io/` uchun `Upgrade`/`Connection` sarlavhalari bilan.
 6. `DEMO=0` va `ADMIN_PASSWORD=<kuchli parol>` bilan birinchi ishga tushishda bo'sh bazaga katalog va bitta
    `admin` yoziladi (demo bemorlarsiz). Kirgach, xodimlarni qo'shing va kerak bo'lsa admin parolini almashtiring
    (Profil → Parol); `ADMIN_PASSWORD` ni `.env` dan o'chirib qo'yish mumkin.

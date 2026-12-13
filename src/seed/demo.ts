@@ -1,5 +1,5 @@
 import { followUpInfo, monthOf, orderQtySuffix, payrollMonth, roomRate, stayBill, tasksForDate } from '../domain/clinic'
-import { addDays, ageYears, atTime, parseISODate, todayISO, toISODate } from '../domain/dates'
+import { addDays, ageYears, atTime, clinicParts, todayISO, weekdayOf } from '../domain/dates'
 import { pickNorm } from '../domain/labNorms'
 import type {
   Db,
@@ -66,7 +66,7 @@ function makePatient(i: number, cardNo: number, by: ID): Patient {
   const surname = pick(SURNAMES)
   const father = pick(FATHERS)
   const year = chance(0.12) ? int(2010, 2020) : int(1948, 2004)
-  const birth = toISODate(new Date(year, int(0, 11), int(1, 28)))
+  const birth = `${year}-${String(int(1, 12)).padStart(2, '0')}-${String(int(1, 28)).padStart(2, '0')}`
   return {
     id: did('p'),
     cardNo,
@@ -475,7 +475,7 @@ export function buildDemo(db: Db): void {
   // ── o'tgan 30 kun (yakshanbadan tashqari) ──
   for (let d = 30; d >= 1; d--) {
     const date = addDays(today, -d)
-    if (parseISODate(date).getDay() === 0) continue
+    if (weekdayOf(date) === 0) continue
     const count = int(6, 11)
     for (let s = 0; s < count; s++) pastVisit(date, s)
   }
@@ -579,7 +579,7 @@ export function buildDemo(db: Db): void {
     // kundalik
     const lastDay = dischargedAt ? length! : daysAgo
     for (let i = 1; i <= lastDay; i++) {
-      if (i === lastDay && !dischargedAt && now.getHours() < 10) break
+      if (i === lastDay && !dischargedAt && clinicParts(now).hh < 10) break
       stay.diary.push({
         id: did('d'),
         at: iso(addDays(admitDate, i), hm(9, int(0, 50))),
@@ -721,7 +721,7 @@ export function buildDemo(db: Db): void {
   }
 
   // ── bugun ──
-  const hour = Math.max(9, Math.min(17, now.getHours()))
+  const hour = Math.max(9, Math.min(17, clinicParts(now).hh))
   const todayPlan: { doctorId: ID; status: Visit['status']; pay?: Visit['payment'] }[] = [
     { doctorId: 'u_doc1', status: 'done' },
     { doctorId: 'u_doc2', status: 'done' },

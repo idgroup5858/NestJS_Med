@@ -1,11 +1,13 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource, EntityManager, In } from 'typeorm';
+import { DataSource, EntityManager, In, LessThan } from 'typeorm';
+import { fail } from '../common/errors';
 import { uid } from '../common/uid';
 import { COLLECTIONS, type CollectionName, type CommandResponse, type Patch, type SnapshotResponse } from '../domain/api';
 import type { ClinicSettings, Db, Staff } from '../domain/types';
-import { COLLECTION_ENTITY, CountersRow, SettingsRow } from '../database/entities';
+import { COLLECTION_ENTITY, CountersRow, IdempotencyKeyRow, SettingsRow } from '../database/entities';
 import { transaction } from '../database/transaction';
+import { IDEMPOTENCY_TTL_MS, idempotencyContext } from './idempotency';
 import { stable, type Row } from './mapper';
 import { PatchBus } from './patch-bus';
 import { loadRows, upsertRows, WRITE_LOCK, type Load } from './rows';
@@ -59,17 +61,44 @@ function buildDb(seed: string, settings: ClinicSettings, counters: Counters, loa
   return d as unknown as Db;
 }
 
+/** Eskirgan takroriy so'rov javoblarini o'chirish oralig'i */
+const IDEMPOTENCY_CLEANUP_MS = 3600_000;
+
 /**
  * Baza bilan ishlashning yagona yo'li:
  *   - `snapshot()` — butun holat (brauzer shu bilan boshlaydi);
  *   - `run()` — o'zgartiruvchi amal: natija va patch (patch socket orqali hammaga ham ketadi).
  */
 @Injectable()
-export class StoreService {
+export class StoreService implements OnApplicationBootstrap, OnModuleDestroy {
+  private readonly logger = new Logger('Store');
+  private cleanupTimer?: NodeJS.Timeout;
+
   constructor(
     @InjectDataSource() private readonly ds: DataSource,
     private readonly bus: PatchBus,
   ) {}
+
+  onApplicationBootstrap() {
+    void this.cleanupIdempotency();
+    this.cleanupTimer = setInterval(() => void this.cleanupIdempotency(), IDEMPOTENCY_CLEANUP_MS);
+    this.cleanupTimer.unref();
+  }
+
+  onModuleDestroy() {
+    clearInterval(this.cleanupTimer);
+  }
+
+  /** 24 soatdan eski takroriy so'rov javoblari (`idempotency_keys`) — o'chiriladi. O'chirilganlar soni. */
+  async cleanupIdempotency(now = Date.now()): Promise<number> {
+    try {
+      const out = await this.ds.manager.delete(IdempotencyKeyRow, { createdAt: LessThan(new Date(now - IDEMPOTENCY_TTL_MS)) });
+      return out.affected ?? 0;
+    } catch (error) {
+      this.logger.warn(`idempotency_keys tozalanmadi: ${error instanceof Error ? error.message : String(error)}`);
+      return 0;
+    }
+  }
 
   /** Butun holat (bir lahzadagi izchil ko'rinish) va `rev`. */
   snapshot(): Promise<SnapshotResponse> {
@@ -91,14 +120,30 @@ export class StoreService {
    * Amalni bajarish: qulf → scope bo'yicha yuklash → [fn] (frontenddagi amal kodi bilan bir xil, `Db` ustida) →
    * o'zgarganlarni saqlash → `rev` +1 → (tranzaksiyadan keyin) patch socket orqali hammaga.
    * [fn] xato tashlasa — hech narsa saqlanmaydi.
+   *
+   * So'rovda `Idempotency-Key` bo'lsa (`idempotency.ts`): qulfdan keyin shu xodim + kalit bo'yicha saqlangan javob
+   * qidiriladi — bor bo'lsa amal bajarilmaydi, o'sha `{ result, patch }` qaytadi (patch qayta yuborilmaydi; kalit
+   * boshqa yo'l / tana bilan kelgan bo'lsa — `invalid_input`); yo'q bo'lsa javob shu tranzaksiyada saqlanadi.
+   * Xato bilan tugagan amal saqlanmaydi. Kalitni so'rovdagi birinchi `run` oladi.
    */
   async run<T>(
     actor: Staff,
     scope: Scope | ((em: EntityManager) => Promise<Scope>),
     fn: (d: Db, ctx: Ctx) => T | Promise<T>,
   ): Promise<CommandResponse<T>> {
+    const context = idempotencyContext();
+    const idem = context && !context.used ? context : undefined;
+    if (idem) idem.used = true;
     const out = await transaction(this.ds, async (em) => {
       await em.query('SELECT pg_advisory_xact_lock($1)', [WRITE_LOCK]);
+      if (idem) {
+        const saved = await em.findOneBy(IdempotencyKeyRow, { staffId: actor.id, key: idem.key });
+        if (saved && Date.now() - saved.createdAt.getTime() < IDEMPOTENCY_TTL_MS) {
+          if (saved.method !== idem.method || saved.path !== idem.path || saved.bodyHash !== idem.bodyHash) fail('invalid_input', 'Idempotency-Key');
+          const response = saved.response as CommandResponse<T>;
+          return { result: response.result, patch: response.patch, changed: false };
+        }
+      }
       const resolved = typeof scope === 'function' ? await scope(em) : scope;
       const countersRow = await em.findOneByOrFail(CountersRow, { id: 1 });
       const settingsRow = await em.findOneByOrFail(SettingsRow, { id: 1 });
@@ -158,6 +203,11 @@ export class StoreService {
       if (changed) {
         await em.query('UPDATE "counters" SET "rev" = "rev" + 1 WHERE "id" = 1');
         patch.rev = (await em.findOneByOrFail(CountersRow, { id: 1 })).rev;
+      }
+      if (idem) {
+        const row = { staffId: actor.id, key: idem.key, method: idem.method, path: idem.path, bodyHash: idem.bodyHash };
+        // eskirgan (24 soatdan eski) yozuv bo'lsa — ustidan
+        await em.upsert(IdempotencyKeyRow, { ...row, response: { result, patch }, createdAt: new Date() }, ['staffId', 'key']);
       }
       return { result, patch, changed };
     });

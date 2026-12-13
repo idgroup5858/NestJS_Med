@@ -10,7 +10,7 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
   configureApp(app);
 
-  const port = Number(process.env.PORT || 3077);
+  const port = Number(process.env.PORT || 3000);
   await app.listen(port, '0.0.0.0');
   new Logger('Bootstrap').log(
     `XORAZM VITA MED backend: http://localhost:${port}/api (Socket.IO — shu portda, TZ=${process.env.TZ}, demo=${process.env.DEMO ?? '0'})`,

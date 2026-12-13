@@ -22,7 +22,7 @@ import {
   TaskMarkRow,
   VisitRow,
 } from './entities/clinical.entities';
-import { CountersRow, SettingsRow } from './entities/system.entities';
+import { CountersRow, IdempotencyKeyRow, SettingsRow } from './entities/system.entities';
 import { FaceIdEventRow, HrLinkRow } from '../faceid/faceid.entities';
 
 export * from './entities/catalog.entities';
@@ -58,5 +58,8 @@ export const HIDDEN_COLUMNS: Partial<Record<CollectionName, string[]>> = {
   staff: ['passwordHash', 'tokenVersion'],
 };
 
-/** Snapshot'ga kirmaydigan jadvallar ham: FaceID o'tishlari va HR kaliti. */
-export const ENTITIES = [...Object.values(COLLECTION_ENTITY), SettingsRow, CountersRow, FaceIdEventRow, HrLinkRow];
+/**
+ * Barcha jadvallar. Snapshot'ga kirmaydiganlari ham: FaceID o'tishlari, HR kaliti, takroriy so'rov javoblari (demo
+ * qayta yaratilganda hammasi tozalanadi — `writeSeed`).
+ */
+export const ENTITIES = [...Object.values(COLLECTION_ENTITY), SettingsRow, CountersRow, FaceIdEventRow, HrLinkRow, IdempotencyKeyRow];

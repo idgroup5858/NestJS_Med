@@ -9,6 +9,7 @@ import { Public } from './auth/decorators';
 import { ClinicModule } from './clinic/clinic.module';
 import { DatabaseModule } from './database/database.module';
 import { FaceIdModule } from './faceid/faceid.module';
+import { Icd10Module } from './icd10/icd10.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { SeedModule } from './seed/seed.module';
 import { SnapshotController } from './snapshot/snapshot.controller';
@@ -52,6 +53,7 @@ function uiModule(): DynamicModule[] {
     AuthModule,
     RealtimeModule,
     ClinicModule,
+    Icd10Module,
     SeedModule,
     ...uiModule(),
   ],

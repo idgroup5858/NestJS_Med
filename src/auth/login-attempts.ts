@@ -48,8 +48,8 @@ export class LoginAttempts {
   /**
    * Urinishni boshlash (birinchi `await` dan OLDIN chaqiriladi): kalitlardan biri chegaraga yetgan bo'lsa — `null`
    * va hech biri band qilinmaydi; aks holda hammasi birga band qilinadi va natijani aytadigan funksiya qaytadi
-   * (`false` — noto'g'ri parol, har bir kalitga yoziladi). Shunda bir vaqtda yuborilgan ko'p so'rov ham chegaradan
-   * oshib keta olmaydi.
+   * (`false` — noto'g'ri parol, har bir kalitga urinish boshlangan vaqt [now] bilan yoziladi). Shunda bir vaqtda
+   * yuborilgan ko'p so'rov ham chegaradan oshib keta olmaydi.
    */
   begin(keys: string | readonly (string | AttemptKey)[], now = Date.now()): ((ok: boolean) => void) | null {
     if (this.off()) return () => undefined;
@@ -64,7 +64,7 @@ export class LoginAttempts {
         const left = (this.pending.get(key) ?? 1) - 1;
         if (left > 0) this.pending.set(key, left);
         else this.pending.delete(key);
-        if (!ok) this.failed(key);
+        if (!ok) this.failed(key, now);
       }
     };
   }

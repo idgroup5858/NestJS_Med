@@ -1,4 +1,5 @@
 import type { LabNorm, LabParam, LabTest } from '../domain/types'
+import { withUzNames } from './labNamesUz'
 
 /**
  * Laboratoriya natija shablonlari (blankalar: Desktop\Med\*.docx, LizaVita gematologik analizator PDF).
@@ -305,7 +306,8 @@ const SEROLOGY: LabTest[] = [
   ]),
 ]
 
-export const LAB_TESTS: LabTest[] = [...HEMATOLOGY, ...COAG, ...URINE_TESTS, ...STOOL_TESTS, ...BIOCHEM, ...HORMONES, ...INFECTIONS, ...SEROLOGY]
+/** o'zbekcha nomlari bilan (`labNamesUz.ts`) */
+export const LAB_TESTS: LabTest[] = withUzNames([...HEMATOLOGY, ...COAG, ...URINE_TESTS, ...STOOL_TESTS, ...BIOCHEM, ...HORMONES, ...INFECTIONS, ...SEROLOGY])
 
 /** Natija varaqlari uchun guruhlar tartibi. */
 export const LAB_GROUPS = ['Гематология', 'Коагулология', 'Моча', 'Кал', 'Биохимия', 'Гормоны', 'Инфекции', 'Серология']

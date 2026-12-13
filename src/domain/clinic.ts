@@ -1,6 +1,6 @@
 // AVTOMATIK NUSXA — ReactJS_Med/src/domain/clinic.ts. O'sha yerda o'zgartiring, keyin: npm run sync:domain
 import { categoryOrder } from './categories'
-import { addDays, atTime, dateOf, diffDays, todayISO } from './dates'
+import { addDays, atTime, dateOf, daysInMonth, diffDays, nowMs, todayISO } from './dates'
 import type {
   BedSegment,
   CategoryPercents,
@@ -267,7 +267,7 @@ export interface NurseTask {
 }
 
 /** Statsionar bemorlarning shu kundagi vazifalari (vaqt bo'yicha). [stayId] — faqat bitta bemorniki. */
-export function tasksForDate(db: Db, date: ISODate, now: Date = new Date(), stayId?: ID): NurseTask[] {
+export function tasksForDate(db: Db, date: ISODate, now: Date = new Date(nowMs()), stayId?: ID): NurseTask[] {
   const marks = new Map(db.taskMarks.map((m) => [m.id, m]))
   const tasks: NurseTask[] = []
   for (const rx of db.prescriptions) {
@@ -426,7 +426,7 @@ export function monthOf(date: ISODate): string {
 
 export function monthRange(month: string): { from: ISODate; to: ISODate } {
   const [y, m] = month.split('-').map(Number)
-  const last = new Date(y, m, 0).getDate()
+  const last = daysInMonth(y, m)
   return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, '0')}` }
 }
 
