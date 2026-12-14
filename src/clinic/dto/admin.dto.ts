@@ -235,6 +235,10 @@ export class SettingsPatchDto {
   @IsOptional()
   @IsBoolean()
   faceIdRequired?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  autoCashier?: boolean;
 }
 keysMatch<SettingsPatchDto, SettingsPatch>(true);
 

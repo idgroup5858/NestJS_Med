@@ -107,7 +107,7 @@ Yo'llanma toifasi ijrochi roliga mos bo'lishi kerak (`wrong_executor`); bekor qi
 | `PUT /staff/:id` | A | `Staff` + `password?` (yangi xodimga majburiy, ≥ 4; bo'sh — o'zgarmaydi) → `Staff`. `employeeNo?` — tabel raqami (FaceID, 1 … 999 999 999, takrorlanmaydi — `employee_no_taken`) — `login_taken`, `weak_password`, `self_action`, `last_admin`. Yangi parol yoki nofaol qilish — xodimning barcha tokenlari bekor bo'ladi (admin o'z parolini o'zgartirsa, web ilova yangi parol bilan qayta kiradi) |
 | `PUT /staff/:id/share-percent` | A | `{ percent: number \| null }` — ko'rik ulushi (null — standart) |
 | `PUT /staff/:id/referral-percents` | A | `{ percents: { <toifa>: foiz } \| null }` — yo'llanma ulushlari toifa bo'yicha |
-| `PATCH /settings` | A | `{ patch: Partial<ClinicSettings>, unset? }` — `faceIdRequired: true / false` — FaceID ni yoqish / o'chirish |
+| `PATCH /settings` | A | `{ patch: Partial<ClinicSettings>, unset? }` — `faceIdRequired: true / false` — FaceID ni yoqish / o'chirish; `autoCashier: false` — qabulxonadan kassaga avtomatik o'tishni o'chirish (bo'lmasa — yoqiq; faqat web ilova uchun, server tekshirmaydi) |
 | `PUT /specialties/:id`, `DELETE /specialties/:id` | A | `{ id, name: { uz, ru }, roles, active }` — nomi xodimlardagi nusxada ham yangilanadi; o'chirish — `specialty_in_use` |
 | `PUT /categories/:id`, `DELETE /categories/:id` | A | qo'shimcha xizmat toifasi `ServiceCategoryDef` (o'rnatilganlarini o'zgartirib bo'lmaydi) — `category_has_services`, `category_has_orders` |
 

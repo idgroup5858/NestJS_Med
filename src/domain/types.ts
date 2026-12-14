@@ -94,6 +94,12 @@ export interface ClinicSettings {
    * klinikadagi HR tizimi (Vita Med HR) yuboradi
    */
   faceIdRequired?: boolean
+  /**
+   * Qabulxonada ro'yxatga olingach to'lov bo'lsa — kassa avtomatik ochiladi (shu bemor bilan), to'langach qabulxonaga
+   * qaytadi. Bo'lmasa — yoqiq (qabulxona va kassa — bitta xodim). `false` — kassada alohida kassir: qabulxona
+   * keyingi bemorga o'tadi
+   */
+  autoCashier?: boolean
 }
 
 // ─────────────────────────── xizmatlar (preyskurant) ───────────────────────────
