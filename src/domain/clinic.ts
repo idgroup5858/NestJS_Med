@@ -250,6 +250,18 @@ export function rxEndDate(rx: Prescription): ISODate {
   return addDays(rx.startDate, rx.days - 1)
 }
 
+/** Tayinlov yozilishidan shuncha oldingi vaqt hali vazifa (masalan, 08:10 da yozilgan 08:00 — shu zahoti qilinadi). */
+const RX_BACKDATE_MS = 60 * 60_000
+
+/**
+ * Vaqt tayinlov yozilishidan oldin o'tib ketganmi (1 soatdan ko'p): bunday vaqt vazifa emas. Masalan, 14:00 da yozilgan
+ * "4× kuniga" — birinchi kuni 00:00, 06:00, 12:00 siz (aks holda darhol "kechikkan" bo'lib chiqardi), 18:00 dan boshlanadi.
+ * Belgilangan bo'lsa (eski yozuv) — baribir ko'rsatiladi.
+ */
+export function rxBeforeCreated(rx: Prescription, due: Date): boolean {
+  return due.getTime() < Date.parse(rx.createdAt) - RX_BACKDATE_MS
+}
+
 export interface NurseTask {
   key: string
   rx: Prescription
@@ -286,6 +298,7 @@ export function tasksForDate(db: Db, date: ISODate, now: Date = new Date(nowMs()
       if (stay.dischargedAt && due > new Date(stay.dischargedAt)) continue
       const key = taskKey(rx.id, date, time)
       const mark = marks.get(key)
+      if (!mark && rxBeforeCreated(rx, due)) continue
       tasks.push({
         key,
         rx,

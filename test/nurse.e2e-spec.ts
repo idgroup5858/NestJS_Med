@@ -1,3 +1,5 @@
+import { DataSource } from 'typeorm';
+import { atTime } from '../src/domain/dates';
 import type { NurseShift, Prescription, Stay, TaskMark } from '../src/domain/types';
 import {
   addDays,
@@ -42,14 +44,20 @@ describe('nurse', () => {
 
   const taskPath = (key: string) => `/api/nurse/tasks/${encodeURIComponent(key)}`;
 
-  /** A patient admitted by doc1 with an inpatient prescription (08:00 and 20:00, from today). */
+  /**
+   * A patient admitted by doc1 with an inpatient prescription (08:00 and 20:00, from today). The prescription is
+   * backdated to 00:00 today: times more than an hour before it was written are not tasks (`rxBeforeCreated`), and
+   * the tests must not depend on the time of day.
+   */
   async function stayWithRx(): Promise<{ stay: Stay; rx: Prescription }> {
     const p = await createPatient(rec);
     const { roomId, bed } = freeBed(await t.db(), standardRoom);
     const stay = await admit(doc1, p.id, roomId, bed);
     const body = { patientId: p.id, stayId: stay.id, drug: 'Seftriakson', dose: '1 g', route: 'im', times: ['08:00', '20:00'], startDate: todayISO(), days: 5 };
     const rx = (await ok(doc1.post('/api/prescriptions', body), 201)).result as Prescription;
-    return { stay, rx };
+    const createdAt = atTime(todayISO(), '00:00');
+    await t.app.get(DataSource).query('UPDATE prescriptions SET "createdAt" = $1 WHERE id = $2', [createdAt, rx.id]);
+    return { stay, rx: { ...rx, createdAt: createdAt.toISOString() } };
   }
 
   /** Makes sure [nurse] has no open shift. */
@@ -203,6 +211,15 @@ describe('nurse', () => {
       await ok(doc1.post(`/api/prescriptions/${other.id}/stop`), 201);
       const late = other.times.find((x) => x > new Date().toTimeString().slice(0, 5));
       if (late) await t.rejects(() => nurse1.post('/api/nurse/tasks', { rxId: other.id, date: today, time: late, status: 'done' }), 404, 'not_found', 'Vazifa');
+    });
+
+    it('404 not_found for a time more than an hour before the prescription was written (e.g. today 00:00 of a new one)', async () => {
+      // 00:00–01:00 da bugungi 00:00 hali vazifa (1 soat chegarasi) — tekshirib bo'lmaydi
+      if (Date.now() - atTime(todayISO(), '00:00').getTime() < 61 * 60_000) return;
+      const { stay } = await stayWithRx();
+      const body = { patientId: stay.patientId, stayId: stay.id, drug: 'Ketorolak', dose: '1 ml', route: 'im', times: ['00:00'], startDate: todayISO(), days: 3 };
+      const fresh = (await ok(doc1.post('/api/prescriptions', body), 201)).result as Prescription;
+      await t.rejects(() => nurse1.post('/api/nurse/tasks', { rxId: fresh.id, date: todayISO(), time: '00:00', status: 'done' }), 404, 'not_found', 'Vazifa');
     });
 
     it('404 unknown prescription', async () => {
