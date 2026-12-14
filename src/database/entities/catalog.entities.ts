@@ -27,6 +27,8 @@ export class StaffRow extends RowBase {
   @Index('IDX_staff_employeeNo', { unique: true })
   @col.int(true)
   employeeNo: number | null;
+  /** FaceID bilan kirish (faqat `true` saqlanadi; yo'q — tekshirilmaydi) */
+  @col.bool(true) faceId: boolean | null;
   @col.time() createdAt: Date;
 }
 

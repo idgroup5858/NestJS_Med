@@ -37,8 +37,8 @@ ichida) o'sha kalit ketadi. Server javob bergach (bajarildi yoki rad etildi) xud
 | Endpoint | Rol | Tana / izoh |
 | --- | --- | --- |
 | `GET /health` | ochiq | `{ ok, time, tz }` — web ilova kompyuter soatini shu bilan solishtiradi (farq katta bo'lsa server vaqtidan foydalanadi va ogohlantiradi) |
-| `GET /auth/login-info` | ochiq | `{ clinic: { name, legalName, address, phone }, demo, staff?, faceIdRequired? }` — `staff` (tezkor kirish) faqat `DEMO=1` da, `faceIdRequired: true` — FaceID yoqilgan bo'lsa |
-| `POST /auth/login` | ochiq | `{ login, password }` → `{ token, staff }` — `wrong_login` (nofaol xodim ham). To'g'ri kirishdan keyin brauzerga `med_device` cookie (HttpOnly, 180 kun, faqat `/api/auth`) beriladi — shu brauzer shu login uchun "ishonchli qurilma". Noto'g'ri urinishlar chegarasi (to'g'rilari sanalmaydi; oshsa — `too_many_attempts`): ishonchli qurilmadan — qurilma + login bo'yicha 15 daqiqada 10 ta; boshqa brauzerlardan — IP + login bo'yicha 10 ta va login bo'yicha jami 30 ta. Shuning uchun klinikadagi boshqa kompyuterdan (bir xil IP) parol terib ko'rish xodimning o'z kompyuterini bloklay olmaydi. FaceID yoqilgan bo'lsa — parol to'g'ri, lekin terminal o'tishi yo'q → `faceid_checkin_required` (403; admin tekshirilmaydi) |
+| `GET /auth/login-info` | ochiq | `{ clinic: { name, legalName, address, phone }, demo, staff? }` — `staff` (tezkor kirish) faqat `DEMO=1` da |
+| `POST /auth/login` | ochiq | `{ login, password }` → `{ token, staff }` — `wrong_login` (nofaol xodim ham). To'g'ri kirishdan keyin brauzerga `med_device` cookie (HttpOnly, 180 kun, faqat `/api/auth`) beriladi — shu brauzer shu login uchun "ishonchli qurilma". Noto'g'ri urinishlar chegarasi (to'g'rilari sanalmaydi; oshsa — `too_many_attempts`): ishonchli qurilmadan — qurilma + login bo'yicha 15 daqiqada 10 ta; boshqa brauzerlardan — IP + login bo'yicha 10 ta va login bo'yicha jami 30 ta. Shuning uchun klinikadagi boshqa kompyuterdan (bir xil IP) parol terib ko'rish xodimning o'z kompyuterini bloklay olmaydi. FaceID belgilangan xodim (`Staff.faceId`, umumiy `faceIdRequired` yoqilgan) — parol to'g'ri, lekin terminal o'tishi yo'q → `faceid_checkin_required` (403; admin tekshirilmaydi) |
 | `GET /auth/me` | X | joriy xodim |
 | `PATCH /auth/profile` | X | `{ fullName, phone, photo? }` — o'z profili (rol, login, ulush — faqat admin orqali) |
 | `POST /auth/password` | X | `{ current, next }` → `{ ok: true, token }` — xodimning barcha eski tokenlari bekor bo'ladi (boshqa tab/qurilmalar qayta kiradi), shu so'rov egasi yangi `token` bilan davom etadi. `wrong_password`, `weak_password` (< 4), `same_password`; noto'g'ri joriy parol 15 daqiqada 10 marta → `too_many_attempts` |
@@ -95,8 +95,8 @@ Yo'llanma toifasi ijrochi roliga mos bo'lishi kerak (`wrong_executor`); bekor qi
 
 | Endpoint | Rol | Tana / izoh |
 | --- | --- | --- |
-| `POST /nurse/shift/open` | H | smenani ochish → `NurseShift` (ochiq bo'lsa — o'sha). FaceID yoqilgan bo'lsa — oxirgi o'tish «Kirish», 10 daqiqa ichida, aks holda `faceid_checkin_required` (403) |
-| `POST /nurse/shift/close` | H | `{ note? }`. FaceID yoqilgan bo'lsa — oxirgi o'tish «Chiqish», 10 daqiqa ichida, aks holda `faceid_checkout_required` (403) |
+| `POST /nurse/shift/open` | H | smenani ochish → `NurseShift` (ochiq bo'lsa — o'sha). Hamshiraga FaceID belgilangan bo'lsa — oxirgi o'tish «Kirish», 10 daqiqa ichida, aks holda `faceid_checkin_required` (403) |
+| `POST /nurse/shift/close` | H | `{ note? }`. Hamshiraga FaceID belgilangan bo'lsa — oxirgi o'tish «Chiqish», 10 daqiqa ichida, aks holda `faceid_checkout_required` (403) |
 | `POST /nurse/tasks` | H | `{ rxId, date, time, status, note? }` — tayinlov vaqtini belgilash. `shift_required`, `task_date` (faqat bugun), `task_marked` (allaqachon belgilangan), tayinlov topilmasa — `not_found` |
 | `DELETE /nurse/tasks/:key` | H | belgini olib tashlash (`key` = `<rxId>\|<sana>\|<vaqt>`, URL-kodlangan) — `shift_required`, `not_own_mark` (boshqa hamshiraning belgisi), belgi topilmasa — `not_found` |
 
@@ -104,10 +104,10 @@ Yo'llanma toifasi ijrochi roliga mos bo'lishi kerak (`wrong_executor`); bekor qi
 
 | Endpoint | Rol | Tana / izoh |
 | --- | --- | --- |
-| `PUT /staff/:id` | A | `Staff` + `password?` (yangi xodimga majburiy, ≥ 4; bo'sh — o'zgarmaydi) → `Staff`. `employeeNo?` — tabel raqami (FaceID, 1 … 999 999 999, takrorlanmaydi — `employee_no_taken`) — `login_taken`, `weak_password`, `self_action`, `last_admin`. Yangi parol yoki nofaol qilish — xodimning barcha tokenlari bekor bo'ladi (admin o'z parolini o'zgartirsa, web ilova yangi parol bilan qayta kiradi) |
+| `PUT /staff/:id` | A | `Staff` + `password?` (yangi xodimga majburiy, ≥ 4; bo'sh — o'zgarmaydi) → `Staff`. `employeeNo?` — tabel raqami (FaceID, 1 … 999 999 999, takrorlanmaydi — `employee_no_taken`); `faceId?: true` — FaceID bilan kirish (tabel raqamisiz yoki adminga — server tashlab yuboradi) — `login_taken`, `weak_password`, `self_action`, `last_admin`. Yangi parol yoki nofaol qilish — xodimning barcha tokenlari bekor bo'ladi (admin o'z parolini o'zgartirsa, web ilova yangi parol bilan qayta kiradi) |
 | `PUT /staff/:id/share-percent` | A | `{ percent: number \| null }` — ko'rik ulushi (null — standart) |
 | `PUT /staff/:id/referral-percents` | A | `{ percents: { <toifa>: foiz } \| null }` — yo'llanma ulushlari toifa bo'yicha |
-| `PATCH /settings` | A | `{ patch: Partial<ClinicSettings>, unset? }` — `faceIdRequired: true / false` — FaceID ni yoqish / o'chirish; `autoCashier: false` — qabulxonadan kassaga avtomatik o'tishni o'chirish (bo'lmasa — yoqiq; faqat web ilova uchun, server tekshirmaydi) |
+| `PATCH /settings` | A | `{ patch: Partial<ClinicSettings>, unset? }` — `faceIdRequired: true / false` — FaceID umumiy (avariya) tugmasi: o'chiq — hech kim tekshirilmaydi; `autoCashier: false` — qabulxonadan kassaga avtomatik o'tishni o'chirish (bo'lmasa — yoqiq; faqat web ilova uchun, server tekshirmaydi) |
 | `PUT /specialties/:id`, `DELETE /specialties/:id` | A | `{ id, name: { uz, ru }, roles, active }` — nomi xodimlardagi nusxada ham yangilanadi; o'chirish — `specialty_in_use` |
 | `PUT /categories/:id`, `DELETE /categories/:id` | A | qo'shimcha xizmat toifasi `ServiceCategoryDef` (o'rnatilganlarini o'zgartirib bo'lmaydi) — `category_has_services`, `category_has_orders` |
 
@@ -119,7 +119,9 @@ yo'q bo'lsa — kutadi, keyin; 24 soatdan eskisi tashlanadi). HR so'rovlarida xo
 `X-Hr-Key: med.<maxfiy qism>` (Sozlamalar → FaceID → «HR kaliti»); kalit noto'g'ri — `unauthorized` (401). Kalit va
 o'tishlar snapshot'ga kirmaydi.
 
-Sozlamalarda `faceIdRequired` yoqilgan bo'lsa (xodimning **oxirgi** o'tishiga qarab, admin tekshirilmaydi):
+Faqat FaceID belgilangan xodim tekshiriladi (`Staff.faceId: true` — Xodimlar → xodim oynasi; tabel raqami bilan,
+admin emas) va Sozlamalardagi umumiy tugma `faceIdRequired` yoqilgan bo'lsa. Terminal yoki HR ishlamay qolsa — admin
+umumiy tugmani o'chiradi, hech kim tekshirilmaydi. Tekshiruv xodimning **oxirgi** o'tishiga qarab:
 
 - **tizimga kirish** — «Kirish» 16 soat ichida yoki «Chiqish» 10 daqiqa ichida (`faceid_checkin_required`);
 - **hamshira smenasini ochish** — «Kirish» 10 daqiqa ichida (`faceid_checkin_required`);

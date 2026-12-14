@@ -143,7 +143,6 @@ export class AuthService implements OnModuleInit {
   async loginInfo(): Promise<LoginInfo> {
     const s = await this.store.settings();
     const info: LoginInfo = { clinic: { name: s.name, legalName: s.legalName, address: s.address, phone: s.phone }, demo: isDemo() };
-    if (s.faceIdRequired) info.faceIdRequired = true;
     if (info.demo) {
       const staff = (await this.store.read('staff', { where: { active: true } })) as unknown as Staff[];
       info.staff = staff.map((x) => ({ id: x.id, fullName: x.fullName, role: x.role, login: x.login, ...(x.specialty && { specialty: x.specialty }) }));

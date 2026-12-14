@@ -130,6 +130,8 @@ export class AdminService {
         phone: rest.phone.trim(),
         sharePercent: rest.sharePercent == null ? undefined : Math.max(0, Math.min(100, rest.sharePercent)),
         referralPercents: cleanPercents(rest.referralPercents),
+        // FaceID — faqat tabel raqami bor, admin bo'lmagan xodimga (terminal shu raqam bilan yuboradi)
+        faceId: rest.faceId && rest.employeeNo != null && rest.role !== 'admin' ? true : undefined,
         createdAt: existing?.createdAt ?? nowISO(),
       };
       if (staff.specialtyId) {

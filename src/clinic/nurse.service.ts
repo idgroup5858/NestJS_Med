@@ -26,7 +26,7 @@ export class NurseService {
     return this.store.run(me, { shifts: openShiftOf(me.id) }, async (d, ctx) => {
       const open = openShift(d, me.id);
       if (open) return open;
-      if (d.settings.faceIdRequired) await this.faceId.assert('open', me.id, ctx.em);
+      if (d.settings.faceIdRequired && me.faceId) await this.faceId.assert('open', me.id, ctx.em);
       const shift: NurseShift = { id: ctx.uid('sh'), nurseId: me.id, openedAt: nowISO() };
       d.shifts.push(shift);
       return shift;
@@ -37,7 +37,7 @@ export class NurseService {
     return this.store.run(me, { shifts: openShiftOf(me.id) }, async (d, ctx) => {
       const shift = openShift(d, me.id);
       if (!shift) return null;
-      if (d.settings.faceIdRequired) await this.faceId.assert('close', me.id, ctx.em);
+      if (d.settings.faceIdRequired && me.faceId) await this.faceId.assert('close', me.id, ctx.em);
       shift.closedAt = nowISO();
       shift.note = input.note?.trim() || undefined;
       return shift;

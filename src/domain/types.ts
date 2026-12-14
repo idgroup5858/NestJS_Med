@@ -50,6 +50,11 @@ export interface Staff {
    * yuboradi). Klinikada takrorlanmaydi
    */
   employeeNo?: number
+  /**
+   * FaceID bilan kirish: `true` — tizimga (hamshira smenasiga ham) faqat terminaldan o'tgandan keyin kiradi
+   * (`settings.faceIdRequired` yoqilgan bo'lsa). Tabel raqamisiz va adminga qo'yilmaydi; yo'q — tekshirilmaydi
+   */
+  faceId?: boolean
   createdAt: ISODateTime
 }
 

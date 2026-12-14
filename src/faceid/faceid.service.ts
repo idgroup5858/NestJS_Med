@@ -20,9 +20,9 @@ const digest = (value: string) => createHash('sha256').update(value).digest();
 
 /**
  * FaceID (2026-12-12, NYFF kassasidagidek): klinikadagi HR tizimi (Vita Med HR) yuborgan «Kirish» / «Chiqish» lar va
- * tekshiruv. Sozlamalarda yoqilgan bo'lsa (`faceIdRequired`) xodim (admindan tashqari) tizimga terminaldan o'tib kiradi,
- * hamshira smenani «Kirish» bilan ochadi, «Chiqish» bilan yopadi (`faceid.rules.ts`). Terminal yoki HR ishlamasa — admin
- * Sozlamalarda FaceID ni o'chiradi (admin o'zi tekshirilmaydi).
+ * tekshiruv. FaceID belgilangan xodim (`Staff.faceId`, admindan tashqari) tizimga terminaldan o'tib kiradi, hamshira
+ * smenani «Kirish» bilan ochadi, «Chiqish» bilan yopadi (`faceid.rules.ts`). Sozlamalardagi umumiy tugma
+ * (`faceIdRequired`) — avariya uchun: terminal yoki HR ishlamasa admin uni o'chiradi va hech kim tekshirilmaydi.
  */
 @Injectable()
 export class FaceIdService {
@@ -123,16 +123,14 @@ export class FaceIdService {
     fail(need === 'close' ? 'faceid_checkout_required' : 'faceid_checkin_required');
   }
 
-  /** Tizimga kirish: FaceID yoqilgan bo'lsa — admindan boshqa xodim terminaldan o'tgan bo'lishi kerak. */
-  async assertLogin(staff: { id: string; role: Role | string }, now = new Date()): Promise<void> {
-    if (staff.role === 'admin') return;
+  /**
+   * Tizimga kirish: FaceID belgilangan xodim (`staff.faceId`, admin emas) terminaldan o'tgan bo'lishi kerak —
+   * Sozlamalardagi umumiy tugma (`faceIdRequired`) yoqilgan bo'lsa.
+   */
+  async assertLogin(staff: { id: string; role: Role | string; faceId?: boolean | null }, now = new Date()): Promise<void> {
+    if (!staff.faceId || staff.role === 'admin') return;
     if (!(await this.settings()).faceIdRequired) return;
     await this.assert('login', staff.id, this.ds.manager, now);
-  }
-
-  /** Kirish sahifasi uchun: FaceID yoqilganmi. */
-  async required(): Promise<boolean> {
-    return !!(await this.settings()).faceIdRequired;
   }
 
   // ───────────────────────── admin ─────────────────────────

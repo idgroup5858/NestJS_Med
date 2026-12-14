@@ -96,8 +96,6 @@ export interface PasswordResponse {
 export interface LoginInfo {
   clinic: Pick<ClinicSettings, 'name' | 'legalName' | 'address' | 'phone'>
   demo: boolean
-  /** FaceID yoqilgan (faqat shunda keladi) — kirish sahifasida "avval terminalda «Kirish»" eslatmasi */
-  faceIdRequired?: true
   staff?: Pick<Staff, 'id' | 'fullName' | 'role' | 'login' | 'specialty'>[]
 }
 

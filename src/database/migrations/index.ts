@@ -3,6 +3,7 @@ import { StaffTokenVersion1797020000000 } from './1797020000000-StaffTokenVersio
 import { FaceId1797030000000 } from './1797030000000-FaceId';
 import { LabTestNameUz1797040000000 } from './1797040000000-LabTestNameUz';
 import { IdempotencyKeys1797050000000 } from './1797050000000-IdempotencyKeys';
+import { StaffFaceId1797060000000 } from './1797060000000-StaffFaceId';
 
 /** Migratsiyalar ro'yxati (tartib bilan). Yangisi `npm run migration:generate -- src/database/migrations/<Nom>` dan keyin shu yerga. */
 export const MIGRATIONS: (new () => unknown)[] = [
@@ -11,4 +12,5 @@ export const MIGRATIONS: (new () => unknown)[] = [
   FaceId1797030000000,
   LabTestNameUz1797040000000,
   IdempotencyKeys1797050000000,
+  StaffFaceId1797060000000,
 ];

@@ -81,8 +81,8 @@ export const MESSAGES: Record<ErrorCode, LText> = {
   last_admin: { uz: 'Kamida bitta faol administrator qolishi kerak', ru: 'Должен остаться хотя бы один активный администратор' },
   employee_no_taken: { uz: 'Bu tabel raqami boshqa xodimda', ru: 'Этот табельный номер у другого сотрудника' },
   faceid_checkin_required: {
-    uz: "Avval FaceID terminalida «Kirish» tugmasini bosib, yuzingizni ko'rsating (tabel raqamingiz administratorda kiritilgan bo'lishi kerak)",
-    ru: 'Сначала нажмите «Вход» на терминале FaceID и покажите лицо (ваш табельный номер должен быть указан у администратора)',
+    uz: "Avval FaceID terminalida «Kirish» tugmasini bosib, yuzingizni ko'rsating (o'tgan bo'lsangiz — administrator tabel raqamingizni terminaldagi bilan solishtirsin)",
+    ru: 'Сначала нажмите «Вход» на терминале FaceID и покажите лицо (если уже прошли — администратор пусть сверит ваш табельный номер с терминалом)',
   },
   faceid_checkout_required: {
     uz: "Avval FaceID terminalida «Chiqish» tugmasini bosib, yuzingizni ko'rsating — keyin 10 daqiqa ichida smenani yoping",

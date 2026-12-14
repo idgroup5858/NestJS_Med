@@ -115,6 +115,11 @@ export class StaffDto {
   @Max(999_999_999)
   employeeNo?: number;
 
+  /** FaceID bilan kirish — tabel raqamisiz va adminga server tashlab yuboradi */
+  @IsOptional()
+  @IsBoolean()
+  faceId?: boolean;
+
   /** yangisida — server qo'yadi, mavjudida — o'zgarmaydi */
   @IsOptional()
   @IsString()
