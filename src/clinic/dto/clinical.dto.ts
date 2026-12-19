@@ -27,6 +27,7 @@ import {
   type CreateVisitInput,
   type DiaryInput,
   type DischargeInput,
+  type FixTaskMarkInput,
   type LabResultInput,
   type MarkTaskInput,
   type MoveBedInput,
@@ -499,3 +500,15 @@ export class MarkTaskDto {
   note?: string;
 }
 keysMatch<MarkTaskDto, MarkTaskInput>(true);
+
+/** Katta hamshira: belgini tuzatish — sababi majburiy (bo'sh joylardan iborat bo'lmasin). */
+export class FixTaskMarkDto {
+  @IsIn(['done', 'refused', 'skipped'])
+  status: FixTaskMarkInput['status'];
+
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(2000)
+  note: string;
+}
+keysMatch<FixTaskMarkDto, FixTaskMarkInput>(true);

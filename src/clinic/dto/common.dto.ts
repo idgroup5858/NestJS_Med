@@ -31,7 +31,7 @@ import type { Diagnosis, PaymentDiscount, PaymentTender, Role, Vitals } from '..
  * qo'shilsa-yu, DTO ga qo'shilmasa, kompilyatsiya xatosi (aks holda `whitelist` maydonni jimgina tashlab yuborardi).
  */
 
-export const ROLES: Role[] = ['admin', 'reception', 'doctor', 'nurse', 'lab', 'diagnostics', 'physio'];
+export const ROLES: Role[] = ['admin', 'reception', 'doctor', 'nurse', 'head_nurse', 'lab', 'diagnostics', 'physio'];
 
 /** Yo'l parametri (`:id`, `:key`) — `ID_PATTERN` ga mos bo'lmasa `invalid_input`. */
 @Injectable()

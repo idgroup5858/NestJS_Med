@@ -6,10 +6,12 @@ import type { LabResultInput, ProtocolResultInput, SessionInput } from '../domai
 import type { ID, Order, Staff } from '../domain/types';
 import { StoreService } from '../store/store.service';
 import { assertExecutor, assertOrderOpen, isSessionCategory, need, plain } from './rules';
+import { consumeForOrder, useMovesOf } from './stock.rules';
 
 /**
  * Yo'llanmani bajarish: laboratoriya natijasi, UZI/EKG protokoli, fizio/massaj va qo'shilgan toifalar seanslari.
- * Bajaruvchi — so'rov yuborgan xodim (toifaning ijrochi roli yoki admin).
+ * Bajaruvchi — so'rov yuborgan xodim (toifaning ijrochi roli yoki admin). Yo'llanma bajarilganda (natija "Tayyor",
+ * oxirgi seans) xizmatning sarf me'yori bo'yicha sklad materiallari hisobdan chiqadi (`consumeForOrder`, bir marta).
  */
 @Injectable()
 export class ExecutorService {
@@ -34,7 +36,7 @@ export class ExecutorService {
 
   /** Laboratoriya natijasi. [done] — "Tayyor" (blanka chiqariladi), aks holda qoralama. */
   saveLabResult(me: Staff, id: ID, input: LabResultInput): Promise<CommandResponse<Order>> {
-    return this.store.run(me, { orders: { ids: [id] } }, (d) => {
+    return this.store.run(me, { orders: { ids: [id] }, stockMoves: useMovesOf(id) }, (d, ctx) => {
       const o = need(
         d.orders.find((x) => x.id === id),
         'Buyurtma',
@@ -48,6 +50,7 @@ export class ExecutorService {
       if (input.done) {
         o.status = 'done';
         o.doneAt = nowISO();
+        consumeForOrder(d, o, me.id, ctx.uid);
       } else if (o.status === 'queued') o.status = 'in_progress';
       return o;
     });
@@ -55,7 +58,7 @@ export class ExecutorService {
 
   /** UZI / EKG protokoli. */
   saveProtocolResult(me: Staff, id: ID, input: ProtocolResultInput): Promise<CommandResponse<Order>> {
-    return this.store.run(me, { orders: { ids: [id] } }, (d) => {
+    return this.store.run(me, { orders: { ids: [id] }, stockMoves: useMovesOf(id) }, (d, ctx) => {
       const o = need(
         d.orders.find((x) => x.id === id),
         'Buyurtma',
@@ -69,6 +72,7 @@ export class ExecutorService {
       if (input.done) {
         o.status = 'done';
         o.doneAt = nowISO();
+        consumeForOrder(d, o, me.id, ctx.uid);
       } else if (o.status === 'queued') o.status = 'in_progress';
       return o;
     });
@@ -79,7 +83,7 @@ export class ExecutorService {
    * Hammasi o'tkazilsa — yo'llanma tugaydi.
    */
   addSession(me: Staff, id: ID, input: SessionInput): Promise<CommandResponse<Order>> {
-    return this.store.run(me, { orders: { ids: [id] } }, (d) => {
+    return this.store.run(me, { orders: { ids: [id] }, stockMoves: useMovesOf(id) }, (d, ctx) => {
       const o = need(
         d.orders.find((x) => x.id === id),
         'Buyurtma',
@@ -96,6 +100,7 @@ export class ExecutorService {
       if (o.sessions.length >= o.qty) {
         o.status = 'done';
         o.doneAt = nowISO();
+        consumeForOrder(d, o, me.id, ctx.uid);
       } else o.status = 'in_progress';
       return o;
     });

@@ -62,6 +62,7 @@ export class ServiceRow extends RowBase {
   @col.json(true) protocolIds: unknown;
   @col.bool(true) perUnit: boolean | null;
   @col.num() sort: number;
+  @col.json(true) consumption: unknown;
 }
 
 @Entity('lab_tests')

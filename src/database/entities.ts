@@ -22,11 +22,13 @@ import {
   TaskMarkRow,
   VisitRow,
 } from './entities/clinical.entities';
+import { EquipmentRow, ExpenseRow, StockItemRow, StockMoveRow } from './entities/stock.entities';
 import { CountersRow, IdempotencyKeyRow, SettingsRow } from './entities/system.entities';
 import { FaceIdEventRow, HrLinkRow } from '../faceid/faceid.entities';
 
 export * from './entities/catalog.entities';
 export * from './entities/clinical.entities';
+export * from './entities/stock.entities';
 export * from './entities/system.entities';
 
 export type EntityClass = new () => ObjectLiteral;
@@ -51,6 +53,10 @@ export const COLLECTION_ENTITY: Record<CollectionName, EntityClass> = {
   taskMarks: TaskMarkRow,
   shifts: ShiftRow,
   payrolls: PayrollRecordRow,
+  equipment: EquipmentRow,
+  stockItems: StockItemRow,
+  stockMoves: StockMoveRow,
+  expenses: ExpenseRow,
 };
 
 /** Domen yozuviga kirmaydigan (faqat serverdagi) ustunlar. */

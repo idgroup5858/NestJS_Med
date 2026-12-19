@@ -348,7 +348,9 @@ export function openShift(db: Db, nurseId: ID) {
 //
 // Qoida: tushum KASSAGA TUSHGAN kuni (to'lov sanasi) hisoblanadi.
 //   consult   — qabul to'lovi → qabul qilgan vrach
-//   referral  — yo'llanma (lab/IFA/UZI/EKG/fizio/massaj/qo'shilgan toifalar) → yo'llagan vrach (registratura yo'llasa — hech kim)
+//   referral  — yo'llanma (lab/IFA/UZI/EKG/fizio/massaj/qo'shilgan toifalar) → yo'llagan vrach; statsionar hisobidagi
+//               yo'llanmani vrach bo'lmagan xodim (registratura) kiritsa — davolovchi vrach; ambulator bemorni
+//               registratura yo'llasa — hech kim (`orderReferrer`)
 //   stay      — palata to'lovi → davolovchi vrach
 //   performed — tekshiruvni bajargan xodim (UZI/EKG vrachi; boshqalar — faqat foiz qo'yilsa)
 // Foiz ikki xil:
@@ -470,9 +472,22 @@ function lineEarners(db: Db, line: PaymentLine): { staffId: ID; basis: ShareBasi
   const o = db.orders.find((x) => x.id === line.refId)
   if (!o || o.status === 'cancelled') return []
   const out: { staffId: ID; basis: ShareBasis; category?: ServiceCategory }[] = []
-  if (findStaff(db, o.orderedBy)?.role === 'doctor') out.push({ staffId: o.orderedBy, basis: 'referral', category: o.category })
-  if (o.executorId && o.executorId !== o.orderedBy) out.push({ staffId: o.executorId, basis: 'performed', category: o.category })
+  const referrer = orderReferrer(db, o)
+  if (referrer) out.push({ staffId: referrer, basis: 'referral', category: o.category })
+  // o'zi yo'llab o'zi bajargan — faqat yo'llanma ulushi
+  if (o.executorId && o.executorId !== o.orderedBy && o.executorId !== referrer) out.push({ staffId: o.executorId, basis: 'performed', category: o.category })
   return out
+}
+
+/**
+ * Yo'llanma ulushi kimga: yo'llagan vrach. Statsionar hisobidagi yo'llanmani vrach bo'lmagan xodim (qabulxona)
+ * kiritgan bo'lsa — davolovchi vrach (bemor uning qaramog'ida). Ambulator bemorni qabulxona yo'llasa — hech kim.
+ */
+export function orderReferrer(db: Db, o: Order): ID | undefined {
+  if (findStaff(db, o.orderedBy)?.role === 'doctor') return o.orderedBy
+  if (o.billing !== 'stay' || !o.stayId) return undefined
+  const stay = db.stays.find((s) => s.id === o.stayId)
+  return stay && findStaff(db, stay.doctorId)?.role === 'doctor' ? stay.doctorId : undefined
 }
 
 /**

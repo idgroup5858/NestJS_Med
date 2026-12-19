@@ -5,12 +5,13 @@ Manzil: `http://<server>:3000/api`. JSON. Pul — butun so'm, vaqt — ISO satr,
 `src/domain/inputs.ts`.
 
 **Kirish.** `POST /auth/login` → `Authorization: Bearer <token>` (24 soat). Rollar: **A** — admin, **Q** —
-qabulxona/kassa (`reception`), **V** — vrach (`doctor`), **H** — hamshira (`nurse`), **L** — laboratoriya (`lab`),
+qabulxona/kassa (`reception`), **V** — vrach (`doctor`), **H** — hamshira (`nurse`), **KH** — katta hamshira (`head_nurse`), **L** — laboratoriya (`lab`),
 **D** — diagnostika (`diagnostics`), **F** — fizioterapiya/massaj (`physio`), **X** — istalgan xodim, **ochiq** —
 tokensiz.
 
 **O'zgartiruvchi amal javobi:** `{ result, patch }`. `patch` = `{ rev, upsert?: { <to'plam>: [...] }, remove?:
-{ <to'plam>: [id] }, settings?, counters?, reload? }` — xuddi shu patch Socket.IO bilan boshqa xodimlarga ham ketadi.
+{ <to'plam>: [id] }, settings?, counters?, reload? }` — xuddi shu patch Socket.IO bilan boshqa xodimlarga ham ketadi
+(yopiq to'plamlar — `stockMoves`, `expenses` — ko'rish huquqi yo'q rolga patchdan olib tashlanadi; javobdagi patch ham).
 Pastdagi jadvalda "→" dan keyin `result` yozilgan (yozilmagan bo'lsa — `null`).
 
 **Qisman yangilash:** `{ patch: {...}, unset?: ["maydon"] }` — `unset` dagi maydonlar bo'shatiladi (faqat ruxsat
@@ -42,7 +43,7 @@ ichida) o'sha kalit ketadi. Server javob bergach (bajarildi yoki rad etildi) xud
 | `GET /auth/me` | X | joriy xodim |
 | `PATCH /auth/profile` | X | `{ fullName, phone, photo? }` — o'z profili (rol, login, ulush — faqat admin orqali) |
 | `POST /auth/password` | X | `{ current, next }` → `{ ok: true, token }` — xodimning barcha eski tokenlari bekor bo'ladi (boshqa tab/qurilmalar qayta kiradi), shu so'rov egasi yangi `token` bilan davom etadi. `wrong_password`, `weak_password` (< 4), `same_password`; noto'g'ri joriy parol 15 daqiqada 10 marta → `too_many_attempts` |
-| `GET /snapshot` | X | `{ rev, db }` — butun holat (`Db`, parollarsiz) |
+| `GET /snapshot` | X | `{ rev, db }` — butun holat (`Db`, parollarsiz). Rolga qarab yopiq to'plamlar bo'sh keladi: `stockMoves` — faqat A, KH; `expenses` — faqat A (`src/store/visibility.ts`). `equipment`, `stockItems` — hammaga |
 | `POST /demo/reset` | A | faqat `DEMO=1` (`demo_disabled`): demo ma'lumotlarni qayta yaratish → `{ rev }`, socketga `patch { reload: true }` |
 
 ## Qabulxona va kassa
@@ -53,7 +54,7 @@ ichida) o'sha kalit ketadi. Server javob bergach (bajarildi yoki rad etildi) xud
 | `PATCH /patients/:id` | Q, A, V | `{ patch: Partial<PatientInput>, unset? }` |
 | `POST /visits` | Q, A | `{ patientId, doctorId, intent? }` → `Visit` (navbat raqami, narx, qayta ko'rik bepulmi — serverda). Vrach faol bo'lmasa `not_found` |
 | `POST /visits/:id/cancel` | Q, A | faqat kutayotgan va to'lanmagan qabul — `cannot_cancel` |
-| `POST /orders` | Q, A, V | `{ patientId, items: [{ serviceId, qty?, units?, note? }], visitId?, stayId? }` → `Order[]` — `wrong_patient`; `stayId` — faol statsionar (chiqishda hisoblanadi) |
+| `POST /orders` | Q, A, V | `{ patientId, items: [{ serviceId, qty?, units?, note? }], visitId?, stayId? }` → `Order[]` — `wrong_patient`; `stayId` — faol statsionar (darhol navbatga, chiqishda hisoblanadi). Yo'llanma ulushi — yo'llagan vrachga; statsionar yo'llanmasini vrach bo'lmagan xodim (qabulxona) kiritsa — davolovchi vrachga; ambulator bemorni qabulxona yo'llasa — hech kimga (`orderReferrer`) |
 | `POST /orders/:id/cancel` | Q, A | to'lanmagan yo'llanma yoki seanssiz statsionar yo'llanmasi — `cannot_cancel` |
 | `POST /payments` | Q, A | `{ patientId, visitIds, orderIds, checkout: { method, split?, discount? } }` → `Payment` — `nothing_to_pay`, `wrong_patient`, `payment_invalid` (`detail`: sabab — chegirma limiti, aralash to'lov yig'indisi…); tanlanganlardan biri shu orada to'langan / bekor qilingan bo'lsa yoki foizli chegirma serverdagi summadan boshqacha hisoblangan bo'lsa — `stale` (409, ekranni yangilab qayta urinish) |
 | `POST /stays/:id/settle` | Q, A | `{ checkout }` → `Payment` — chiqarilgan bemorning yakuniy hisobi (palata kunlari + statsionar yo'llanmalari) — `not_discharged`, `already_settled` |
@@ -100,11 +101,52 @@ Yo'llanma toifasi ijrochi roliga mos bo'lishi kerak (`wrong_executor`); bekor qi
 | `POST /nurse/tasks` | H | `{ rxId, date, time, status, note? }` — tayinlov vaqtini belgilash. `shift_required`, `task_date` (faqat bugun), `task_marked` (allaqachon belgilangan), tayinlov topilmasa — `not_found` |
 | `DELETE /nurse/tasks/:key` | H | belgini olib tashlash (`key` = `<rxId>\|<sana>\|<vaqt>`, URL-kodlangan) — `shift_required`, `not_own_mark` (boshqa hamshiraning belgisi), belgi topilmasa — `not_found` |
 
+## Katta hamshira
+
+Hamshiralar ishini nazorat qiladi: o'zi smena ochmaydi va vazifa belgilamaydi (`/nurse/*` — 403). Kim qilgani — tokendan.
+
+| Endpoint | Rol | Tana / izoh |
+| --- | --- | --- |
+| `POST /head-nurse/shifts/:id/close` | KH, A | `{ note? }` → `NurseShift` — hamshira yopishni unutgan smenani yopish (FaceID so'ralmaydi): `closedAt`, `closedBy`, izoh berilsa — `note`. Yopilgan smena o'zgarmaydi; topilmasa — `not_found` |
+| `PUT /head-nurse/marks/:key` | KH, A | `{ status, note }` → `TaskMark` — belgini tuzatish (istalgan kun): yangi holat, `editedBy`, `editedAt`, `editNote` (sababi majburiy). Hamshiraning izohi va vaqti qoladi |
+| `DELETE /head-nurse/marks/:key` | KH, A | belgini o'chirish (istalgan kun) — vazifa yana belgilanmagan bo'ladi; topilmasa — `not_found` |
+
+Hamshiralarni qo'shish, tahrirlash, nofaol qilish va parolini tiklash — `PUT /staff/:id` (pastda).
+
+## Sklad
+
+Sarf materiallari va apparatlar. Kim qilgani va vaqti — serverda. Qoldiq (`StockItem.qty`) faqat harakatlar bilan
+o'zgaradi va minusga tushishi mumkin — material tugasa ham ish to'xtamaydi (web ilovada ogohlantirish). Avtomatik
+sarf: xizmatda `consumption: [{ itemId, qty }]` (Preyskurant) bo'lsa, natija tayyor bo'lganda (`PUT /orders/:id/lab` /
+`protocol` bilan `done: true`, seansli xizmatda — oxirgi seans) har me'yor uchun `qty × Order.qty` miqdorda
+`use` harakati yoziladi — bir yo'llanmaga bir marta. Laborant va boshqalar materiallar va qoldiqni ko'radi,
+harakatlar (narx, summa) — faqat A, KH.
+
+| Endpoint | Rol | Tana / izoh |
+| --- | --- | --- |
+| `PUT /stock/equipment/:id` | A, KH | `EquipmentInput`: `{ id, name, serial?, purchaseDate?, status: working / repair / retired, note? }` → `Equipment` |
+| `PUT /stock/items/:id` | A, KH | `StockItemInput`: `{ id, name, unit, equipmentId?, minQty?, active }` → `StockItem`. Qoldiq bu yerda o'zgarmaydi (yangi material — 0); apparat topilmasa — `invalid_input` |
+| `POST /stock/receipts` | A, KH | `{ itemId, qty, sum, note? }` → `StockMove` (`in`) — kirim: miqdor (> 0, 3 kasrgacha) va to'langan jami summa; material topilmasa — `not_found` |
+| `POST /stock/write-offs` | A, KH | `{ itemId, qty, note }` → `StockMove` (`out`) — qo'lda hisobdan chiqarish, sababi majburiy |
+| `DELETE /stock/moves/:id` | A, KH | kirim yoki qo'lda chiqarishni bekor qilish (qoldiq qayta hisoblanadi); avtomatik sarf (`use`) — `invalid_input`; topilmasa — `not_found` |
+
+Hisobotdagi summalar — o'rtacha kirim narxida (oy oxirigacha bo'lgan kirimlar summasi / miqdori), web ilovada
+hisoblanadi (`src/domain/stock.ts`). Tushum va foyda hisobotlariga kirmaydi.
+
+## Xarajatlar
+
+Klinika xarajatlari jurnali (oziq-ovqat, kommunal, ta'mirlash…), yirik yozuvlar. Faqat admin ko'radi va yozadi.
+
+| Endpoint | Rol | Tana / izoh |
+| --- | --- | --- |
+| `PUT /expenses/:id` | A | `ExpenseInput`: `{ id, date, category, amount, note? }` → `Expense`. `category`: `food` / `utilities` / `repair` / `household` / `salary` / `tax` / `other`; `amount` ≥ 1; kelajak sana — `invalid_input`. Tahrirlashda kim va qachon yozgani qoladi |
+| `DELETE /expenses/:id` | A | topilmasa — `not_found` |
+
 ## Admin: xodimlar, sozlamalar, toifalar
 
 | Endpoint | Rol | Tana / izoh |
 | --- | --- | --- |
-| `PUT /staff/:id` | A | `Staff` + `password?` (yangi xodimga majburiy, ≥ 4; bo'sh — o'zgarmaydi) → `Staff`. `employeeNo?` — tabel raqami (FaceID, 1 … 999 999 999, takrorlanmaydi — `employee_no_taken`); `faceId?: true` — FaceID bilan kirish (tabel raqamisiz yoki adminga — server tashlab yuboradi) — `login_taken`, `weak_password`, `self_action`, `last_admin`. Yangi parol yoki nofaol qilish — xodimning barcha tokenlari bekor bo'ladi (admin o'z parolini o'zgartirsa, web ilova yangi parol bilan qayta kiradi) |
+| `PUT /staff/:id` | A, KH | `Staff` + `password?` (yangi xodimga majburiy, ≥ 4; bo'sh — o'zgarmaydi) → `Staff`. `employeeNo?` — tabel raqami (FaceID, 1 … 999 999 999, takrorlanmaydi — `employee_no_taken`); `faceId?: true` — FaceID bilan kirish (tabel raqamisiz yoki adminga — server tashlab yuboradi) — `login_taken`, `weak_password`, `self_action`, `last_admin`. Yangi parol yoki nofaol qilish — xodimning barcha tokenlari bekor bo'ladi (admin o'z parolini o'zgartirsa, web ilova yangi parol bilan qayta kiradi). Katta hamshira — faqat hamshirani (`role: nurse`; boshqa rol, rolni o'zgartirish yoki o'zini — `forbidden`); ulush, ko'rik narxi va mutaxassislik admin qo'ygani qoladi |
 | `PUT /staff/:id/share-percent` | A | `{ percent: number \| null }` — ko'rik ulushi (null — standart) |
 | `PUT /staff/:id/referral-percents` | A | `{ percents: { <toifa>: foiz } \| null }` — yo'llanma ulushlari toifa bo'yicha |
 | `PATCH /settings` | A | `{ patch: Partial<ClinicSettings>, unset? }` — `faceIdRequired: true / false` — FaceID umumiy (avariya) tugmasi: o'chiq — hech kim tekshirilmaydi; `autoCashier: false` — qabulxonadan kassaga avtomatik o'tishni o'chirish (bo'lmasa — yoqiq; faqat web ilova uchun, server tekshirmaydi) |
@@ -141,7 +183,7 @@ Xodim o'tishi tabel raqami (`Staff.employeeNo`) bo'yicha topiladi — terminal /
 
 | Endpoint | Rol | Tana / izoh |
 | --- | --- | --- |
-| `PUT /catalog/services/:id` | A | `Service` (toifa mavjud bo'lishi kerak) |
+| `PUT /catalog/services/:id` | A | `Service` (toifa mavjud bo'lishi kerak). `consumption?: [{ itemId, qty }]` — sklad sarfi me'yori (≤ 50 ta, material mavjud va takrorlanmaydi, `qty` 0,001 … 100 000; bo'sh ro'yxat — o'chiriladi) |
 | `PUT /catalog/labTests/:id` | A | `LabTest` (ko'rsatkichlar va me'yorlar). `nameUz?` — tahlil va ko'rsatkichning o'zbekcha nomi (≤ 300; bo'lmasa ekranda rus tilidagi `name`; blanka doim rus tilida) |
 | `PUT /catalog/protocols/:id` | A | `ProtocolTemplate`. Shablon va maydon `id` lari — `A-Z a-z 0-9 _ -` (nuqtasiz: natija kalitlari `<shablon>.<maydon>`), maydon `id` lari shablon ichida takrorlanmaydi; nom, bo'lim va maydon nomlari bo'sh emas; tanlov maydonida kamida bitta, takrorlanmaydigan variant, `normal` — variantlardan biri. Aks holda `invalid_input` |
 | `PUT /catalog/floors/:id`, `/roomTypes/:id`, `/rooms/:id` | A | qavat, palata turi, palata (qavat va tur mavjud bo'lishi kerak). Bemor yotgan palatani nofaol qilish yoki o'rinlar sonini band o'rindan kam qilish — `room_occupied` (`detail`: `active` / `capacity`) |
@@ -170,7 +212,7 @@ Shu portda (`/socket.io`). Ulanish: `io(url, { auth: { token } })`.
 | Voqea | Ma'lumot |
 | --- | --- |
 | `ready` | `{ rev }` — ulangandan keyin serverdagi joriy `rev` (oraliq yo'qolganini bilish uchun) |
-| `patch` | `Patch` — har bir o'zgartiruvchi amaldan keyin (amalni bajargan xodimga ham) |
+| `patch` | `Patch` — har bir o'zgartiruvchi amaldan keyin (amalni bajargan xodimga ham). Yopiq to'plamlar (`stockMoves`, `expenses`) bo'lsa — har rolga o'z nusxasi (ko'rmaydigan rolga — ularsiz, `upsert: {}` bilan; `rev` baribir oshadi). Xodimning roli o'zgarsa yoki nofaol qilinsa — ulanish uziladi |
 | `auth_error` | `{ code: "unauthorized" }` — token yaroqsiz yoki bekor qilingan (parol o'zgardi, xodim nofaol qilindi), ulanish uziladi |
 
 ## Frontend → endpointlar
@@ -189,6 +231,9 @@ holat — `src/data/db.ts`).
 | `components/layout/DataGate` (`app/clock.ts`) | `GET /health` — kompyuter soati tekshiruvi |
 | `StayPage` | `/stays/:id/*`, `/prescriptions/:id/stop` |
 | `NurseTasksPage`, `ShiftCard`, `TaskCard` | `/nurse/*` |
+| `NurseControlPage` (katta hamshira) | `/head-nurse/*`, `PUT /staff/:id` |
+| `StockPage` (Sklad), `ServiceModal` (sarf me'yori) | `/stock/*`, `PUT /catalog/services/:id` |
+| `ExpensesPage` | `/expenses/:id` |
 | `ExecutorQueue`, `LabResultPage`, `ProtocolPage`, `PhysioPage`, `ProceduresPage` | `/orders/:id/*` |
 | `ServicesPage`, `CategoriesModal`, `LabCatalogPage` (tahlillar, UZI/EKG shablonlari muharriri), `FloorsTab`, `RoomTypesTab`, `RoomsTab` | `/catalog/*`, `/categories/:id` |
 | `StaffPage`, `StaffModal`, `SpecialtiesModal` | `/staff/:id*`, `/specialties/:id` |

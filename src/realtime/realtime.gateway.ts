@@ -4,9 +4,11 @@ import type { Server, Socket } from 'socket.io';
 import { AuthService } from '../auth/auth.service';
 import { SessionEvents } from '../auth/session-events';
 import type { Patch } from '../domain/api';
-import type { Staff } from '../domain/types';
+import type { Role, Staff } from '../domain/types';
+import { ROLES } from '../clinic/dto/common.dto';
 import { PatchBus } from '../store/patch-bus';
 import { StoreService } from '../store/store.service';
+import { patchFor, touchesRestricted } from '../store/visibility';
 
 export const STAFF_ROOM = 'staff';
 
@@ -16,10 +18,15 @@ export const REVOKE_DELAY_MS = 1500;
 /** setTimeout chegarasi (~24.8 kun) — token muddati 24 soat, baribir ehtiyot uchun. */
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
+/** Rol xonasi: yopiq ro'yxatlarga tegadigan patch har rolga o'z ko'rinishida yuboriladi (`store/visibility.ts`). */
+export const roleRoom = (role: Role) => `role:${role}`;
+
 interface SocketData {
   staffId?: string;
   /** ulanishdagi token versiyasi — xodimning tokenlari bekor qilinganda (parol, nofaol) solishtiriladi */
   ver?: number;
+  /** ulanishdagi rol — o'zgarsa ekran uziladi (qayta ulanib, yangi rolga mos snapshot oladi) */
+  role?: Role;
 }
 
 /**
@@ -84,6 +91,7 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit, OnMod
       const data = client.data as SocketData;
       data.staffId = auth.staff.id;
       data.ver = auth.ver;
+      data.role = auth.staff.role;
       // token muddati tugaganda ekran ham uziladi (aks holda patch'lar kelaverardi)
       if (auth.expiresAt !== null) {
         const timer = this.later(Math.min(Math.max(0, auth.expiresAt - Date.now()), MAX_TIMER_MS), () => this.reject(client));
@@ -92,7 +100,7 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit, OnMod
           this.timers.delete(timer);
         });
       }
-      await client.join(STAFF_ROOM);
+      await client.join([STAFF_ROOM, roleRoom(auth.staff.role)]);
       // xonaga qo'shilgandan KEYIN joriy rev: bundan keyingi patch'lar xonaga keladi, oldingisi bo'lsa — brauzer
       // o'zidagi rev bilan solishtirib, snapshot'ni qaytadan oladi (ulanish oralig'ida patch yo'qolmasin)
       client.emit('ready', { rev: await this.store.rev() });
@@ -106,10 +114,16 @@ export class RealtimeGateway implements OnGatewayConnection, OnModuleInit, OnMod
   private broadcast(patch: Patch) {
     const server = this.server;
     if (!server) return;
-    server.to(STAFF_ROOM).emit('patch', patch);
-    // nofaol qilingan xodimning ochiq ekranlari darhol uziladi
-    const blocked = new Set(((patch.upsert?.staff ?? []) as Staff[]).filter((s) => !s.active).map((s) => s.id));
-    if (blocked.size) void this.kickWhere((data) => blocked.has(data.staffId ?? ''));
+    // yopiq ro'yxat (sklad harakatlari, xarajatlar) bo'lsa — har rol xonasiga o'z ko'rinishi; sinxron, shuning uchun
+    // patch'lar tartibi saqlanadi (har socket aynan bitta rol xonasida)
+    if (!touchesRestricted(patch)) server.to(STAFF_ROOM).emit('patch', patch);
+    else for (const role of ROLES) server.to(roleRoom(role)).emit('patch', patchFor(patch, role));
+    // nofaol qilingan xodimning ochiq ekranlari darhol uziladi; roli o'zgarganniki ham (boshqa ko'rinish kerak)
+    const staff = (patch.upsert?.staff ?? []) as Staff[];
+    const blocked = new Set(staff.filter((s) => !s.active).map((s) => s.id));
+    const roles = new Map(staff.map((s) => [s.id, s.role]));
+    if (blocked.size || roles.size)
+      void this.kickWhere((data) => blocked.has(data.staffId ?? '') || (roles.has(data.staffId ?? '') && roles.get(data.staffId ?? '') !== data.role));
   }
 
   /** Xodimning tokenlari bekor qilindi (parol almashtirildi / tiklandi, nofaol qilindi): eski versiyali ekranlari uziladi. */

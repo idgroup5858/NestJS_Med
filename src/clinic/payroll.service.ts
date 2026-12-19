@@ -12,14 +12,19 @@ import { createdBetween, need } from './rules';
 
 /**
  * Oy bo'yicha hisob uchun kerakli yozuvlar: shu oydagi to'lovlar, oy yozuvlari va to'lov qatorlari ko'rsatgan
- * qabul / yo'llanma / statsionar (ulush kimga tegishli ekanini aniqlash uchun).
+ * qabul / yo'llanma / statsionar (ulush kimga tegishli ekanini aniqlash uchun). Statsionar — palata qatori va
+ * yakuniy hisob chekining statsionari (qabulxona kiritgan statsionar yo'llanmasining ulushi davolovchi vrachga —
+ * `orderReferrer`).
  */
 async function monthScope(em: EntityManager, month: string): Promise<Scope> {
   const { from, to } = monthRange(month);
   const createdAt = createdBetween(from, to);
-  const payments = await em.find(PaymentRow, { where: { createdAt }, select: { id: true, lines: true } });
+  const payments = await em.find(PaymentRow, { where: { createdAt }, select: { id: true, lines: true, stayId: true } });
   const refs = { visit: new Set<ID>(), order: new Set<ID>(), room: new Set<ID>() };
-  for (const p of payments) for (const line of p.lines as PaymentLine[]) refs[line.kind]?.add(line.refId);
+  for (const p of payments) {
+    for (const line of p.lines as PaymentLine[]) refs[line.kind]?.add(line.refId);
+    if (p.stayId) refs.room.add(p.stayId);
+  }
   return {
     payments: { where: { createdAt } },
     payrolls: { where: { month } },

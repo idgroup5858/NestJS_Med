@@ -1,13 +1,16 @@
-import type { PublicResults } from '../src/domain/api';
-import { payrollMonth } from '../src/domain/clinic';
-import type { Order, Patient, PayrollRecord } from '../src/domain/types';
+import type { CommandResponse, PublicResults } from '../src/domain/api';
+import { orderReferrer, payrollMonth, shareItems } from '../src/domain/clinic';
+import type { Order, Patient, Payment, PayrollRecord, Stay } from '../src/domain/types';
 import {
   addDays,
+  admit,
   createOrders,
   createPatient,
   createTestApp,
+  DIAGNOSIS,
   expectRemoved,
   findKeys,
+  freeBed,
   ok,
   paidOrder,
   pay,
@@ -37,6 +40,57 @@ describe('payroll and public results', () => {
   const records = async (m: string): Promise<PayrollRecord[]> => (await t.db()).payrolls.filter((r) => r.month === m);
 
   // ─────────────────────────── payroll ───────────────────────────
+
+  // Runs before the month is closed below: the close test compares the server's records with the domain computation
+  // on the snapshot, so these payments are checked on the server side too (stays / orders loaded by `monthScope`).
+  describe('referral share of inpatient orders', () => {
+    let stay: Stay;
+    let byRec: Order;
+    let byDoc2: Order;
+    let settlement: Payment;
+
+    it('setup: doc1 admits, reception and doc2 refer the inpatient, discharge, the stay is settled', async () => {
+      const doc1 = await t.as('u_doc1');
+      const doc2 = await t.as('u_doc2');
+      const p = await createPatient(rec);
+      const { roomId, bed } = freeBed(await t.db());
+      stay = await admit(doc1, p.id, roomId, bed);
+      [byRec] = await createOrders(rec, p.id, [{ serviceId: 'uzi_thyroid' }], { stayId: stay.id });
+      [byDoc2] = await createOrders(doc2, p.id, [{ serviceId: 'lab_oak' }], { stayId: stay.id });
+      expect(byRec).toMatchObject({ orderedBy: 'u_rec1', billing: 'stay', status: 'queued', stayId: stay.id, category: 'uzi' });
+      expect(byDoc2).toMatchObject({ orderedBy: 'u_doc2', billing: 'stay', status: 'queued', stayId: stay.id, category: 'lab' });
+      await ok(doc1.post(`/api/stays/${stay.id}/discharge`, { finalDiagnosis: DIAGNOSIS, outcome: 'recovered' }), 201);
+      settlement = (await ok<CommandResponse<Payment>>(rec.post(`/api/stays/${stay.id}/settle`, { checkout: { method: 'cash' } }), 201)).result;
+      expect(settlement.lines.filter((l) => l.kind === 'order').map((l) => l.refId)).toEqual(expect.arrayContaining([byRec.id, byDoc2.id]));
+    });
+
+    it('entered by reception -> the attending doctor gets the referral share; entered by a doctor -> that doctor', async () => {
+      const db = await t.db();
+      expect(orderReferrer(db, byRec)).toBe('u_doc1');
+      expect(orderReferrer(db, byDoc2)).toBe('u_doc2');
+      const referral = shareItems(db, todayISO(), todayISO()).filter((i) => i.paymentId === settlement.id && i.basis === 'referral');
+      expect(referral.map((i) => ({ staffId: i.staffId, category: i.category, base: i.base }))).toEqual(
+        expect.arrayContaining([
+          { staffId: 'u_doc1', category: 'uzi', base: byRec.total },
+          { staffId: 'u_doc2', category: 'lab', base: byDoc2.total },
+        ]),
+      );
+      expect(referral).toHaveLength(2);
+      for (const i of referral) {
+        expect(i.percent).toBeGreaterThan(0);
+        expect(i.amount).toBe(Math.round((i.base * i.percent) / 100));
+      }
+      expect(referral.some((i) => i.staffId === 'u_rec1')).toBe(false);
+    });
+
+    it('an outpatient referred by reception: still no referral share for anyone', async () => {
+      const { order } = await paidOrder(rec, 'lab_oak');
+      const db = await t.db();
+      expect(orderReferrer(db, order)).toBeUndefined();
+      const payment = db.payments.find((p) => p.lines.some((l) => l.refId === order.id))!;
+      expect(shareItems(db, todayISO(), todayISO()).filter((i) => i.paymentId === payment.id && i.basis === 'referral')).toEqual([]);
+    });
+  });
 
   describe('POST /api/payroll/close', () => {
     it('closes the current month: a frozen record per payroll row (as computed by the domain), closedBy from the token', async () => {

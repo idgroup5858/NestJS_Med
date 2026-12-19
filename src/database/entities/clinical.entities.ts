@@ -174,6 +174,9 @@ export class TaskMarkRow extends RowBase {
   @col.ref() nurseId: string;
   @col.time() at: Date;
   @col.text(true) note: string | null;
+  @col.ref(true) editedBy: string | null;
+  @col.time(true) editedAt: Date | null;
+  @col.text(true) editNote: string | null;
 }
 
 @Entity('nurse_shifts')
@@ -184,6 +187,7 @@ export class ShiftRow extends RowBase {
   @col.time() openedAt: Date;
   @col.time(true) closedAt: Date | null;
   @col.text(true) note: string | null;
+  @col.ref(true) closedBy: string | null;
 }
 
 @Entity('payrolls')

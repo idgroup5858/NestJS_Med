@@ -4,13 +4,14 @@ import { DataSource, EntityManager, In, LessThan } from 'typeorm';
 import { fail } from '../common/errors';
 import { uid } from '../common/uid';
 import { COLLECTIONS, type CollectionName, type CommandResponse, type Patch, type SnapshotResponse } from '../domain/api';
-import type { ClinicSettings, Db, Staff } from '../domain/types';
+import type { ClinicSettings, Db, Role, Staff } from '../domain/types';
 import { COLLECTION_ENTITY, CountersRow, IdempotencyKeyRow, SettingsRow } from '../database/entities';
 import { transaction } from '../database/transaction';
 import { IDEMPOTENCY_TTL_MS, idempotencyContext } from './idempotency';
 import { stable, type Row } from './mapper';
 import { PatchBus } from './patch-bus';
 import { loadRows, upsertRows, WRITE_LOCK, type Load } from './rows';
+import { canSee, patchFor } from './visibility';
 
 export type { Load };
 
@@ -42,6 +43,9 @@ export const CATALOG: readonly CollectionName[] = [
   'floors',
   'roomTypes',
   'rooms',
+  // sklad: apparatlar va materiallar (kichik ro'yxatlar; xizmat bajarilganda sarf shu yerdan hisoblanadi)
+  'equipment',
+  'stockItems',
 ];
 
 type Counters = Db['counters'];
@@ -100,15 +104,15 @@ export class StoreService implements OnApplicationBootstrap, OnModuleDestroy {
     }
   }
 
-  /** Butun holat (bir lahzadagi izchil ko'rinish) va `rev`. */
-  snapshot(): Promise<SnapshotResponse> {
+  /** Butun holat (bir lahzadagi izchil ko'rinish) va `rev`. Rolga yopiq ro'yxatlar (`visibility.ts`) — bo'sh. */
+  snapshot(role: Role): Promise<SnapshotResponse> {
     return transaction(
       this.ds,
       async (em) => {
         const counters = await em.findOneByOrFail(CountersRow, { id: 1 });
         const settings = await em.findOneByOrFail(SettingsRow, { id: 1 });
         const loaded = new Map<CollectionName, Row[]>();
-        for (const name of COLLECTIONS) loaded.set(name, await loadRows(em, name, 'all'));
+        for (const name of COLLECTIONS) loaded.set(name, canSee(role, name) ? await loadRows(em, name, 'all') : []);
         const db = buildDb(counters.seed, settings.data as ClinicSettings, pickCounters(counters), loaded);
         return { rev: counters.rev, db: { ...db } };
       },
@@ -141,7 +145,7 @@ export class StoreService implements OnApplicationBootstrap, OnModuleDestroy {
         if (saved && Date.now() - saved.createdAt.getTime() < IDEMPOTENCY_TTL_MS) {
           if (saved.method !== idem.method || saved.path !== idem.path || saved.bodyHash !== idem.bodyHash) fail('invalid_input', 'Idempotency-Key');
           const response = saved.response as CommandResponse<T>;
-          return { result: response.result, patch: response.patch, changed: false };
+          return { result: response.result, patch: response.patch, own: response.patch, changed: false };
         }
       }
       const resolved = typeof scope === 'function' ? await scope(em) : scope;
@@ -204,15 +208,18 @@ export class StoreService implements OnApplicationBootstrap, OnModuleDestroy {
         await em.query('UPDATE "counters" SET "rev" = "rev" + 1 WHERE "id" = 1');
         patch.rev = (await em.findOneByOrFail(CountersRow, { id: 1 })).rev;
       }
+      // amalni bajargan xodimga — uning roliga ko'rinadigan qismi (masalan, laborant natijasi sklad sarfini ham
+      // yozadi, lekin narxli harakatlar unga ketmaydi); socket'larga to'liq patch — gateway har rolga ajratadi
+      const own = patchFor(patch, actor.role);
       if (idem) {
         const row = { staffId: actor.id, key: idem.key, method: idem.method, path: idem.path, bodyHash: idem.bodyHash };
         // eskirgan (24 soatdan eski) yozuv bo'lsa — ustidan
-        await em.upsert(IdempotencyKeyRow, { ...row, response: { result, patch }, createdAt: new Date() }, ['staffId', 'key']);
+        await em.upsert(IdempotencyKeyRow, { ...row, response: { result, patch: own }, createdAt: new Date() }, ['staffId', 'key']);
       }
-      return { result, patch, changed };
+      return { result, patch, own, changed };
     });
     if (out.changed) this.bus.publish(out.patch);
-    return { result: out.result, patch: out.patch };
+    return { result: out.result, patch: out.own };
   }
 
   /** Faqat o'qish (ochiq natija sahifasi, kirish ma'lumotlari): bitta ro'yxatdan yozuvlar. */

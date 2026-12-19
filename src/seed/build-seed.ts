@@ -41,6 +41,10 @@ export function buildSeed(tag: string, demo = true): Db {
     taskMarks: [],
     shifts: [],
     payrolls: [],
+    equipment: [],
+    stockItems: [],
+    stockMoves: [],
+    expenses: [],
     counters: { card: 520_100, stay: 1_240, order: 31_000, payment: 8_400 },
   };
   ensureSpecialties(db);

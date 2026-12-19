@@ -86,6 +86,7 @@ export const STAFF: Staff[] = [
   staff('u_nurse2', 'Sapayeva Dilnoza Komilovna', 'nurse', 'hamshira2', '+998901110022'),
   staff('u_nurse3', 'Bekchanova Shahnoza Erkinovna', 'nurse', 'hamshira3', '+998901110023'),
   staff('u_nurse4', 'Jumaniyozova Mohira Alisherovna', 'nurse', 'hamshira4', '+998901110024'),
+  staff('u_headnurse', 'Ruzmetova Gulbahor Saparbayevna', 'head_nurse', 'katta', '+998901110020'),
   staff('u_lab', 'Allayorova Nilufar Shavkatovna', 'lab', 'lab', '+998901110031', { specialty: sp('Laborant', 'Лаборант'), cabinet: '110' }),
   staff('u_uzi', "Rajabov Ulug'bek Toirovich", 'diagnostics', 'uzi', '+998901110041', {
     specialty: sp('UZI va funksional diagnostika shifokori', 'Врач УЗИ и функциональной диагностики'),

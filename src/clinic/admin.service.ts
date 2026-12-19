@@ -23,6 +23,14 @@ function checkRefs(d: Db, key: CatalogKey, item: CatalogItem): void {
   if (key === 'services') {
     const s = item as Db['services'][number];
     if (!isBuiltinCategory(s.category) && !d.categories.some((c) => c.id === s.category)) fail('invalid_input', `category: ${s.category}`);
+    // sklad sarfi: material mavjud, bir material bir marta; bo'sh ro'yxat — sarf yo'q
+    const seen = new Set<string>();
+    for (const n of s.consumption ?? []) {
+      if (!d.stockItems.some((x) => x.id === n.itemId)) fail('invalid_input', `consumption: ${n.itemId}`);
+      if (seen.has(n.itemId)) fail('invalid_input', `consumption: ${n.itemId} (takroriy)`);
+      seen.add(n.itemId);
+    }
+    if (!s.consumption?.length) delete s.consumption;
   }
   if (key === 'rooms') {
     const r = item as Db['rooms'][number];
@@ -118,6 +126,16 @@ export class AdminService {
     let revoked = undefined as number | undefined;
     const response = await this.store.run(me, {}, (d, ctx) => {
       const existing = d.staff.find((s) => s.id === id);
+      // katta hamshira — faqat hamshiralarni (qo'shish, tahrirlash, nofaol qilish, parol tiklash); ulush, ko'rik narxi
+      // va mutaxassislik — admin qo'ygani qoladi
+      if (me.role !== 'admin') {
+        if (rest.role !== 'nurse' || (existing && existing.role !== 'nurse')) fail('forbidden', 'nurse_only');
+        rest.sharePercent = existing?.sharePercent;
+        rest.referralPercents = existing?.referralPercents;
+        rest.consultPrice = existing?.consultPrice;
+        rest.specialtyId = existing?.specialtyId;
+        rest.specialty = existing?.specialty;
+      }
       if (!existing && !hash) fail('weak_password');
       const login = rest.login.trim();
       if (d.staff.some((s) => s.id !== id && s.login.toLowerCase() === login.toLowerCase())) fail('login_taken');

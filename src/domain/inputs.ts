@@ -4,6 +4,8 @@ import type {
   CategoryPercents,
   ClinicSettings,
   Diagnosis,
+  Equipment,
+  Expense,
   ID,
   ISODate,
   LabResult,
@@ -11,6 +13,7 @@ import type {
   Prescription,
   ProtocolResult,
   Staff,
+  StockItem,
   Stay,
   StayOutcome,
   TaskStatus,
@@ -133,6 +136,12 @@ export interface MarkTaskInput {
   note?: string
 }
 
+/** Katta hamshira: hamshira belgisini tuzatish — yangi holat va sababi (majburiy). */
+export interface FixTaskMarkInput {
+  status: TaskStatus
+  note: string
+}
+
 /** Admin: xodimni qo'shish / tahrirlash. `password` — faqat yangi parol qo'yilganda (bo'sh — o'zgarmaydi). */
 export type StaffInput = Staff & { password?: string }
 
@@ -172,3 +181,29 @@ export interface PayrollPaidInput {
 
 /** Admin katalogi: `PUT /api/catalog/:key/:id`, `DELETE /api/catalog/:key/:id`. */
 export type CatalogKey = 'services' | 'labTests' | 'protocols' | 'floors' | 'roomTypes' | 'rooms'
+
+// ─────────────────────────── sklad va xarajatlar ───────────────────────────
+
+/** Apparat: `PUT /api/stock/equipment/:id` (qo'shish yoki tahrirlash; `createdAt` — server). */
+export type EquipmentInput = Omit<Equipment, 'createdAt'>
+
+/** Material: `PUT /api/stock/items/:id`. Qoldiq (`qty`) bu yerda o'zgarmaydi — faqat kirim / chiqim bilan. */
+export type StockItemInput = Omit<StockItem, 'qty' | 'createdAt'>
+
+/** Kirim (prixod): miqdor va to'langan jami summa. */
+export interface StockReceiptInput {
+  itemId: ID
+  qty: number
+  sum: number
+  note?: string
+}
+
+/** Qo'lda hisobdan chiqarish (singan, muddati o'tgan, ...): sababi majburiy. */
+export interface StockWriteOffInput {
+  itemId: ID
+  qty: number
+  note: string
+}
+
+/** Xarajat: `PUT /api/expenses/:id` (kim va qachon yozgani — server). */
+export type ExpenseInput = Omit<Expense, 'createdBy' | 'createdAt'>

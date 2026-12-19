@@ -66,12 +66,14 @@ export class CatalogController {
   }
 }
 
-/** Xodimlar, sozlamalar, mutaxassisliklar, xizmat toifalari (faqat admin). */
+/** Xodimlar, sozlamalar, mutaxassisliklar, xizmat toifalari (faqat admin; hamshiralarni — katta hamshira ham). */
 @Roles('admin')
 @Controller()
 export class AdminController {
   constructor(private readonly admin: AdminService) {}
 
+  /** Katta hamshira — faqat hamshiralarni (qoidasi `AdminService.saveStaff` da). */
+  @Roles('admin', 'head_nurse')
   @Put('staff/:id')
   saveStaff(@CurrentUser() me: Staff, @Param('id', IdPipe) id: string, @Body() dto: StaffDto) {
     return this.admin.saveStaff(me, id, dto);

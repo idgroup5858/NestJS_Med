@@ -39,6 +39,7 @@ vazifalari, laboratoriya, UZI/EKG, fizioterapiya va massaj, admin bo'lgan qo'shi
 | `qabul`, `qabul2` | qabulxona va kassa |
 | `terapevt`, `nevrolog`, `kardiolog`, `endokrinolog`, `ginekolog`, `urolog` | vrach |
 | `hamshira1` … `hamshira4` | hamshira |
+| `katta` | katta hamshira (hamshiralar nazorati) |
 | `lab` | laboratoriya |
 | `uzi` | diagnostika (UZI, EKG) |
 | `fizio`, `massaj` | fizioterapiya, massaj |
@@ -81,7 +82,8 @@ frontenddagi `Db` turi, parollarsiz). Har bir o'zgartiruvchi amal (`POST/PUT/PAT
 `{ result, patch }`: `patch` da faqat o'zgargan yozuvlar va yangi `rev`. Xuddi shu patch Socket.IO orqali boshqa
 hamma xodimlarga ketadi (`patch` voqeasi), shuning uchun qabulxonada to'lov qilinsa, vrach navbati o'sha zahoti
 yangilanadi. Frontend patchlarni `rev` tartibida qo'llaydi; oraliq yo'qolsa (internet uzilib qolsa) snapshotni
-qaytadan oladi.
+qaytadan oladi. Ba'zi to'plamlar rolga qarab yopiq (`src/store/visibility.ts`): sklad harakatlari — admin va katta
+hamshiraga, xarajatlar — faqat adminga; boshqalarga snapshotda bo'sh, patchda — ularsiz keladi.
 
 **Amal ichida nima bo'ladi** (`StoreService.run`):
 
@@ -131,6 +133,11 @@ Sozlamalarda FaceID yoqilsa — xodim (admindan tashqari) tizimga terminaldan o'
 yopishni «Chiqish» dan keyin 10 daqiqa ichida qiladi. Xodim tabel raqami bo'yicha topiladi (Xodimlar → "Tabel raqami").
 Terminal yoki HR ishlamay qolsa — admin Sozlamalarda o'chiradi. Qoidalar — `src/faceid/faceid.rules.ts`, API — `API.md`.
 
+**Sklad va xarajatlar.** Sarf materiallari (`stockItems`), apparatlar (`equipment`), kirim/sarf/hisobdan chiqarish
+(`stockMoves`). Preyskurantda xizmatga sarf me'yori belgilansa, natija tayyor bo'lganda material avtomatik
+kamayadi (bir yo'llanmaga bir marta; `src/clinic/stock.rules.ts`). Qoldiq minusga tushsa ham ish to'xtamaydi.
+Xarajatlar jurnali (`expenses`) — faqat admin. Ikkalasi ham tushum/foyda hisobotlariga kirmaydi.
+
 **Ochiq natija.** Blankadagi QR kod `/r/<id lar>` sahifasini ochadi: `GET /api/public/results/:ids` tokensiz,
 faqat natija va bemorning ismi (familiyasi va ismining bosh harfi), jinsi, tug'ilgan sanasi — telefon va manzil
 yuborilmaydi.
@@ -146,7 +153,7 @@ src/
   realtime/                              Socket.IO: ready / patch / auth_error
   faceid/                                FaceID: HR tizimidan o'tishlar (/hr/*), HR kaliti, kirish va smena tekshiruvi
   icd10/                                 MKB-10 to'liq ro'yxati (rus tilida) va qidiruv (GET /api/icd10)
-  clinic/                                amallar: reception, doctor, executor, nurse, admin, payroll, public
+  clinic/                                amallar: reception, doctor, executor, nurse, head-nurse, stock, admin, payroll, public
     dto/                                 kirish ma'lumotlari tekshiruvi
     rules.ts                             umumiy qoidalar (kim bajara oladi, o'rin bandmi…)
   database/                              entity lar, migratsiyalar, ulanish
@@ -159,7 +166,7 @@ test/                                    API testlari (npm run test:db)
 ## Baza
 
 Har bir `Db` to'plami — alohida jadval (`patients`, `visits`, `orders`, `payments`, `stays`, `prescriptions`,
-`task_marks`, `nurse_shifts`, `payrolls`, katalog jadvallari, `settings`, `counters`). Ichki tuzilmalar (tashxislar, vital ko'rsatkichlar,
+`task_marks`, `nurse_shifts`, `payrolls`, `stock_moves`, `expenses`, katalog jadvallari (shu jumladan `equipment`, `stock_items`), `settings`, `counters`). Ichki tuzilmalar (tashxislar, vital ko'rsatkichlar,
 laboratoriya natijasi, to'lov qatorlari, palata tarixi) — `jsonb`. Sxema faqat migratsiyalar bilan o'zgaradi
 (`synchronize: false`), server ishga tushganda yangi migratsiyalar o'zi qo'llanadi.
 

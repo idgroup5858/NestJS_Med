@@ -29,6 +29,7 @@ import {
 import type {
   CategoryPercents,
   ClinicSettings,
+  ConsumptionNorm,
   Floor,
   LabNorm,
   LabParam,
@@ -320,6 +321,18 @@ keysMatch<PayrollPaidDto, PayrollPaidInput>(true);
 
 // ─────────────────────────── katalog ───────────────────────────
 
+/** Xizmatning sklad sarfi: material va bitta xizmatga ketadigan miqdori. */
+export class ConsumptionNormDto {
+  @IsId()
+  itemId: string;
+
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0.001)
+  @Max(100_000)
+  qty: number;
+}
+keysMatch<ConsumptionNormDto, ConsumptionNorm>(true);
+
 export class ServiceDto {
   @IsId()
   id: string;
@@ -357,6 +370,13 @@ export class ServiceDto {
 
   @IsNumber()
   sort: number;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => ConsumptionNormDto)
+  consumption?: ConsumptionNormDto[];
 }
 keysMatch<ServiceDto, Service>(true);
 

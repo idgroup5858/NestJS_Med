@@ -15,9 +15,10 @@ export type ISODateTime = string
  * admin — bosh vrach / rahbar (hamma bo'limga kiradi)
  * reception — qabulxona: registrator + kassir (bitta odam)
  * doctor — vrach; nurse — hamshira; lab — laborant;
+ * head_nurse — katta hamshira: hamshiralar ishini kuzatadi va boshqaradi (o'zi smena ochmaydi, vazifa belgilamaydi);
  * diagnostics — UZI / EKG shifokori; physio — fizioterapevt / massajchi
  */
-export type Role = 'admin' | 'reception' | 'doctor' | 'nurse' | 'lab' | 'diagnostics' | 'physio'
+export type Role = 'admin' | 'reception' | 'doctor' | 'nurse' | 'head_nurse' | 'lab' | 'diagnostics' | 'physio'
 export type Sex = 'M' | 'F'
 
 /** Xodim. Parol bu yerda YO'Q — serverda faqat xeshi saqlanadi (brauzerga hech qachon yuborilmaydi). */
@@ -154,6 +155,14 @@ export interface Service {
   /** massaj: narx = birlik × price */
   perUnit?: boolean
   sort: number
+  /** sklad sarfi: xizmat bajarilganda (natija "Tayyor") shu materiallar avtomatik hisobdan chiqadi (× yo'llanma soni) */
+  consumption?: ConsumptionNorm[]
+}
+
+/** Bitta xizmatga ketadigan material va miqdori (admin belgilaydi, odatda 1). */
+export interface ConsumptionNorm {
+  itemId: ID
+  qty: number
 }
 
 // ─────────────────────────── laboratoriya katalogi ───────────────────────────
@@ -572,6 +581,10 @@ export interface TaskMark {
   nurseId: ID
   at: ISODateTime
   note?: string
+  /** katta hamshira (yoki admin) tuzatgan bo'lsa — kim, qachon va nega */
+  editedBy?: ID
+  editedAt?: ISODateTime
+  editNote?: string
 }
 
 export interface NurseShift {
@@ -580,6 +593,75 @@ export interface NurseShift {
   openedAt: ISODateTime
   closedAt?: ISODateTime
   note?: string
+  /** smenani hamshiraning o'zi emas, katta hamshira (yoki admin) yopgan bo'lsa — kim */
+  closedBy?: ID
+}
+
+// ─────────────────────────── sklad va xarajatlar ───────────────────────────
+
+/** working — ishlayapti; repair — ta'mirda; retired — hisobdan chiqarilgan (ro'yxatda qoladi). */
+export type EquipmentStatus = 'working' | 'repair' | 'retired'
+
+/** Apparat / uskuna (laboratoriya analizatori, UZI apparati, ...). */
+export interface Equipment {
+  id: ID
+  name: string
+  serial?: string
+  purchaseDate?: ISODate
+  status: EquipmentStatus
+  note?: string
+  createdAt: ISODateTime
+}
+
+/**
+ * Sklad pozitsiyasi (sarf materiali). `qty` — joriy qoldiq: faqat sklad harakatlari bilan o'zgaradi (server),
+ * tugasa ham ish to'xtamaydi — manfiy bo'lishi mumkin (kirim kiritilmagan).
+ */
+export interface StockItem {
+  id: ID
+  name: string
+  /** o'lchov birligi: dona, ml, quti, ... */
+  unit: string
+  /** qaysi apparatga ketadi (hisobotda shu bo'yicha guruhlanadi) */
+  equipmentId?: ID
+  /** shundan kam qolsa — ogohlantirish */
+  minQty?: number
+  qty: number
+  active: boolean
+  createdAt: ISODateTime
+}
+
+/** in — kirim (prixod); use — xizmat bajarilganda avtomatik sarf; out — qo'lda hisobdan chiqarish (sababi bilan). */
+export type StockMoveKind = 'in' | 'use' | 'out'
+
+/** Sklad harakati. Narx faqat kirimda — sarf summasi o'rtacha kirim narxida hisoblanadi. */
+export interface StockMove {
+  id: ID
+  itemId: ID
+  kind: StockMoveKind
+  /** miqdor (birlikda, doim musbat) */
+  qty: number
+  /** kirim: to'langan jami summa (so'm) */
+  sum?: number
+  /** use: qaysi yo'llanma bajarilganda */
+  orderId?: ID
+  /** out — sababi; in — izoh (yetkazib beruvchi, hujjat) */
+  note?: string
+  at: ISODateTime
+  by: ID
+}
+
+export type ExpenseCategory = 'food' | 'utilities' | 'repair' | 'household' | 'salary' | 'tax' | 'other'
+
+/** Xarajat (faqat admin): "ovqatga 1 mln — bir hafta" kabi yirik yozuvlar. */
+export interface Expense {
+  id: ID
+  date: ISODate
+  category: ExpenseCategory
+  amount: number
+  note?: string
+  createdBy: ID
+  createdAt: ISODateTime
 }
 
 // ─────────────────────────── baza ───────────────────────────
@@ -608,5 +690,11 @@ export interface Db {
   taskMarks: TaskMark[]
   shifts: NurseShift[]
   payrolls: PayrollRecord[]
+  equipment: Equipment[]
+  stockItems: StockItem[]
+  /** faqat admin va katta hamshiraga yuboriladi (boshqalarda — bo'sh) */
+  stockMoves: StockMove[]
+  /** faqat adminga yuboriladi (boshqalarda — bo'sh) */
+  expenses: Expense[]
   counters: { card: number; stay: number; order: number; payment: number }
 }

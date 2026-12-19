@@ -31,6 +31,10 @@ export type CollectionName =
   | 'taskMarks'
   | 'shifts'
   | 'payrolls'
+  | 'equipment'
+  | 'stockItems'
+  | 'stockMoves'
+  | 'expenses'
 
 export const COLLECTIONS: CollectionName[] = [
   'staff',
@@ -51,6 +55,10 @@ export const COLLECTIONS: CollectionName[] = [
   'taskMarks',
   'shifts',
   'payrolls',
+  'equipment',
+  'stockItems',
+  'stockMoves',
+  'expenses',
 ]
 
 /** Bitta amaldan keyingi o'zgarishlar. */
