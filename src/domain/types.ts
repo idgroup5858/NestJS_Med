@@ -474,7 +474,7 @@ export interface Payment {
  *  consult   — o'z qabuli (vrach ko'rigi to'lovi)
  *  referral  — o'zi yo'llagan xizmatlar (lab, IFA, UZI, EKG, fizio, massaj)
  *  stay      — davolovchi vrach sifatida palata to'lovi
- *  performed — o'zi bajargan tekshiruv (UZI/EKG vrachi)
+ *  performed — o'zi bajargan tekshiruv (UZI/EKG vrachi, laborant)
  */
 export type ShareBasis = 'consult' | 'referral' | 'stay' | 'performed'
 
