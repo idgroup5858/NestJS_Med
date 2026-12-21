@@ -3,8 +3,8 @@ import type { ProtocolField, ProtocolSection, ProtocolTemplate } from '../domain
 /**
  * UZI va EKG protokol shablonlari (Desktop\Med\*.doc — 162-1 shakl blankalari asosida; tizza, yumshoq to'qima va EKG —
  * standart shablon). Har bir uzi/ekg xizmatining `protocolIds` dagi id lar shu ro'yxatda bo'lishi kerak.
- * `norm` — maydon yonidagi me'yor izohi ("в норме ..."), `normal` — tez to'ldirish qiymati
- * (sonli maydonlar uchun — demo/namuna qiymati; "Me'yor bilan to'ldirish" ularni to'ldirmaydi).
+ * `norm` — maydon yonidagi me'yor izohi ("в норме ..."), `normal` — "Me'yor bilan to'ldirish" qo'yadigan qiymat
+ * (sonlar ham; bemorga xos maydonlarda — hayz sanasi, sikl kuni — `normal` yo'q, ular bo'sh qoladi).
  */
 
 // ─────────────────────────── yordamchilar ───────────────────────────
@@ -199,7 +199,7 @@ const PELVIC: ProtocolTemplate = {
   kind: 'uzi',
   name: 'Органы малого таза',
   sections: [
-    sec('Общие данные', [t('lmp', 'Дата 1-го дня последней менструации'), n('cycle_day', 'День менструального цикла', 'день', undefined, '9')]),
+    sec('Общие данные', [t('lmp', 'Дата 1-го дня последней менструации'), n('cycle_day', 'День менструального цикла', 'день')]),
     sec('Матка (тело)', [
       s('position', 'Положение', ['anteflexio', 'retroflexio', 'nonflexio'], 'anteflexio'),
       s('form', 'Форма', ['грушевидная', 'шаровидная', 'неправильная'], 'грушевидная'),
@@ -231,7 +231,7 @@ const PELVIC: ProtocolTemplate = {
 
 const LOBE: ProtocolField[] = [
   n('len', 'Длина', 'мм', '40–60', '48'),
-  n('thick', 'Толщина', 'мм', '16–18', '15'),
+  n('thick', 'Толщина', 'мм', '16–18', '17'),
   n('width', 'Ширина', 'мм', '13–18', '16'),
   n('vol', 'Объём', 'см³', undefined, '6,2'),
   s('contour', 'Контур', CONTOUR, 'ровный, чёткий'),
@@ -279,7 +279,7 @@ const BREAST: ProtocolTemplate = {
   sections: [
     sec('Общие данные', [
       t('lmp', 'Дата 1-го дня последней менструации'),
-      n('cycle_day', 'День менструального цикла', 'день', undefined, '8'),
+      n('cycle_day', 'День менструального цикла', 'день'),
       s('type', 'Тип строения', ['железистый', 'смешанный', 'жировой (инволютивный)'], 'зависит от возраста и периода'),
     ]),
     sec('Правая молочная железа', pair('r', BREAST_SIDE)),
