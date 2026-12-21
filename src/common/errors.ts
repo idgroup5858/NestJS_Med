@@ -47,6 +47,8 @@ const STATUS: Partial<Record<ErrorCode, HttpStatus>> = {
   category_has_services: HttpStatus.CONFLICT,
   category_has_orders: HttpStatus.CONFLICT,
   in_use: HttpStatus.CONFLICT,
+  stock_item_in_use: HttpStatus.CONFLICT,
+  equipment_in_use: HttpStatus.CONFLICT,
   payroll_paid: HttpStatus.CONFLICT,
 };
 
@@ -132,6 +134,14 @@ export const MESSAGES: Record<ErrorCode, LText> = {
   in_use: {
     uz: "Bu yozuv ishlatilmoqda (yo'llanmalar, palatalar, statsionar tarixi yoki xizmatlarda) — o'chirib bo'lmaydi, nofaol qiling",
     ru: 'Запись используется (направления, палаты, истории болезни или услуги) — удалить нельзя, деактивируйте',
+  },
+  stock_item_in_use: {
+    uz: "Bu materialni o'chirib bo'lmaydi: kirim-chiqimi yoki xizmat sarf me'yori bor. Xato kirim bo'lsa — «Kirim-chiqim» jurnalida bekor qiling, me'yorni Preyskurantdan olib tashlang. Xizmatga sarflangan bo'lsa — nofaol qiling",
+    ru: 'Материал удалить нельзя: есть движения или норма расхода в услуге. Ошибочный приход отмените в журнале «Приход-расход», норму уберите в прейскуранте. Если уже расходовался на услуги — деактивируйте',
+  },
+  equipment_in_use: {
+    uz: "Bu apparatga materiallar bog'langan — avval materiallarni boshqa apparatga o'tkazing yoki o'chiring. Yoki apparat holatini «Hisobdan chiqarilgan» qiling",
+    ru: 'К аппарату привязаны материалы — сначала перенесите или удалите их. Либо поставьте аппарату состояние «Списано»',
   },
   payroll_paid: { uz: "To'langan oylikni qayta ochib bo'lmaydi", ru: 'Оплаченную зарплату нельзя переоткрыть' },
 };

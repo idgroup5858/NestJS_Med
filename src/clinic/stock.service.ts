@@ -104,6 +104,36 @@ export class StockService {
     });
   }
 
+  /**
+   * Xato kiritilgan materialni o'chirish: kirim-chiqimi yoki xizmat sarf me'yori bo'lsa — `stock_item_in_use`
+   * (tarix saqlanadi; xato kirimni avval bekor qilish kerak, ishlatilganini — nofaol qilish).
+   */
+  removeItem(me: Staff, id: ID): Promise<CommandResponse<null>> {
+    return this.store.run(me, { stockMoves: { where: { itemId: id }, take: 1 } }, (d) => {
+      need(
+        d.stockItems.find((x) => x.id === id),
+        'Material',
+      );
+      if (d.stockMoves.length) fail('stock_item_in_use', 'moves');
+      if (d.services.some((s) => s.consumption?.some((n) => n.itemId === id))) fail('stock_item_in_use', 'services');
+      d.stockItems = d.stockItems.filter((x) => x.id !== id);
+      return null;
+    });
+  }
+
+  /** Apparatni o'chirish: unga material bog'langan bo'lsa — `equipment_in_use`. */
+  removeEquipment(me: Staff, id: ID): Promise<CommandResponse<null>> {
+    return this.store.run(me, {}, (d) => {
+      need(
+        d.equipment.find((e) => e.id === id),
+        'Apparat',
+      );
+      if (d.stockItems.some((x) => x.equipmentId === id)) fail('equipment_in_use', 'items');
+      d.equipment = d.equipment.filter((e) => e.id !== id);
+      return null;
+    });
+  }
+
   // ─────────────────────────── xarajatlar (admin) ───────────────────────────
 
   /** Xarajat: qo'shish yoki tahrirlash (sana kelajakda bo'lmaydi; kim yozgani — birinchi marta yozgan). */

@@ -16,9 +16,19 @@ export class StockController {
     return this.stock.saveEquipment(me, id, dto);
   }
 
+  @Delete('equipment/:id')
+  removeEquipment(@CurrentUser() me: Staff, @Param('id', IdPipe) id: string) {
+    return this.stock.removeEquipment(me, id);
+  }
+
   @Put('items/:id')
   saveItem(@CurrentUser() me: Staff, @Param('id', IdPipe) id: string, @Body() dto: StockItemDto) {
     return this.stock.saveItem(me, id, dto);
+  }
+
+  @Delete('items/:id')
+  removeItem(@CurrentUser() me: Staff, @Param('id', IdPipe) id: string) {
+    return this.stock.removeItem(me, id);
   }
 
   @Post('receipts')

@@ -174,6 +174,9 @@ export type ErrorCode =
   | 'category_has_services'
   | 'category_has_orders'
   | 'in_use'
+  // sklad: kirim-chiqim / xizmat me'yori bor material, materiali bor apparat — o'chirib bo'lmaydi
+  | 'stock_item_in_use'
+  | 'equipment_in_use'
   // oylik
   | 'payroll_paid'
 

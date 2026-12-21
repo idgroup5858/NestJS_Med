@@ -59,6 +59,51 @@ describe('stock and expenses', () => {
     });
   });
 
+  // ─────────────────────────── deleting a mistaken item / equipment ───────────────────────────
+
+  describe('DELETE /api/stock/items/:id and /api/stock/equipment/:id', () => {
+    const extra = { id: 'si_del', name: 'pr', unit: 'ml', active: true };
+
+    it('an unused item is deleted (the patch removes it); unknown → 404', async () => {
+      await t.cmd(() => head.put('/api/stock/items/si_del', extra), 200);
+      const { patch } = await t.cmd(() => head.delete('/api/stock/items/si_del'), 200);
+      expectRemoved(patch, 'stockItems', ['si_del']);
+      expect((await t.db()).stockItems.some((x) => x.id === 'si_del')).toBe(false);
+      await t.rejects(() => admin.delete('/api/stock/items/si_del'), 404, 'not_found');
+    });
+
+    it('an item with a move → 409; after cancelling the mistaken receipt it can be deleted', async () => {
+      await t.cmd(() => head.put('/api/stock/items/si_del', extra), 200);
+      const { result: move } = await t.cmd<StockMove>(() => head.post('/api/stock/receipts', { itemId: 'si_del', qty: 3, sum: 0 }), 201);
+      await t.rejects(() => head.delete('/api/stock/items/si_del'), 409, 'stock_item_in_use', 'moves');
+      await t.cmd(() => head.delete(`/api/stock/moves/${move.id}`), 200);
+      await t.cmd(() => admin.delete('/api/stock/items/si_del'), 200);
+    });
+
+    it('an item in a service norm → 409; after removing the norm it can be deleted', async () => {
+      await t.cmd(() => head.put('/api/stock/items/si_del', extra), 200);
+      const service = (await t.db()).services.find((s) => s.id === 'uzi_kidneys')!;
+      await t.cmd(() => admin.put('/api/catalog/services/uzi_kidneys', { ...service, consumption: [{ itemId: 'si_del', qty: 1 }] }), 200);
+      await t.rejects(() => head.delete('/api/stock/items/si_del'), 409, 'stock_item_in_use', 'services');
+      await t.cmd(() => admin.put('/api/catalog/services/uzi_kidneys', service), 200);
+      await t.cmd(() => head.delete('/api/stock/items/si_del'), 200);
+    });
+
+    it('equipment with items → 409; without items it is deleted', async () => {
+      await t.rejects(() => head.delete('/api/stock/equipment/eq_test'), 409, 'equipment_in_use', 'items');
+      await t.cmd(() => head.put('/api/stock/equipment/eq_del', { id: 'eq_del', name: 'Xato apparat', status: 'working' }), 200);
+      const { patch } = await t.cmd(() => admin.delete('/api/stock/equipment/eq_del'), 200);
+      expectRemoved(patch, 'equipment', ['eq_del']);
+      await t.rejects(() => admin.delete('/api/stock/equipment/eq_del'), 404, 'not_found');
+    });
+
+    it('403 lab, nurse, reception; 401 without a token', async () => {
+      await t.forbidden(['u_lab', 'u_nurse1', 'u_rec1'], (api) => api.delete('/api/stock/items/si_tube'));
+      await t.forbidden(['u_lab', 'u_nurse1'], (api) => api.delete('/api/stock/equipment/eq_test'));
+      await t.unauthorized((api) => api.delete('/api/stock/items/si_tube'));
+    });
+  });
+
   // ─────────────────────────── moves ───────────────────────────
 
   describe('receipts, write-offs, cancelling', () => {

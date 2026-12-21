@@ -126,6 +126,8 @@ harakatlar (narx, summa) — faqat A, KH.
 | --- | --- | --- |
 | `PUT /stock/equipment/:id` | A, KH | `EquipmentInput`: `{ id, name, serial?, purchaseDate?, status: working / repair / retired, note? }` → `Equipment` |
 | `PUT /stock/items/:id` | A, KH | `StockItemInput`: `{ id, name, unit, equipmentId?, minQty?, active }` → `StockItem`. Qoldiq bu yerda o'zgarmaydi (yangi material — 0); apparat topilmasa — `invalid_input` |
+| `DELETE /stock/items/:id` | A, KH | xato kiritilgan materialni o'chirish. Kirim-chiqimi (`detail: moves`) yoki xizmat sarf me'yori (`services`) bo'lsa — `stock_item_in_use` (409): xato kirimni avval bekor qilish, ishlatilganini — nofaol qilish; topilmasa — `not_found` |
+| `DELETE /stock/equipment/:id` | A, KH | apparatni o'chirish; material bog'langan bo'lsa — `equipment_in_use` (409); topilmasa — `not_found` |
 | `POST /stock/receipts` | A, KH | `{ itemId, qty, sum, note? }` → `StockMove` (`in`) — kirim: miqdor (> 0, 3 kasrgacha) va to'langan jami summa; material topilmasa — `not_found` |
 | `POST /stock/write-offs` | A, KH | `{ itemId, qty, note }` → `StockMove` (`out`) — qo'lda hisobdan chiqarish, sababi majburiy |
 | `DELETE /stock/moves/:id` | A, KH | kirim yoki qo'lda chiqarishni bekor qilish (qoldiq qayta hisoblanadi); avtomatik sarf (`use`) — `invalid_input`; topilmasa — `not_found` |
