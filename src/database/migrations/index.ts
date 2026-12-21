@@ -6,6 +6,7 @@ import { IdempotencyKeys1797050000000 } from './1797050000000-IdempotencyKeys';
 import { StaffFaceId1797060000000 } from './1797060000000-StaffFaceId';
 import { HeadNurse1797070000000 } from './1797070000000-HeadNurse';
 import { StockExpenses1797080000000 } from './1797080000000-StockExpenses';
+import { KidneyClsDeformed1797090000000 } from './1797090000000-KidneyClsDeformed';
 
 /** Migratsiyalar ro'yxati (tartib bilan). Yangisi `npm run migration:generate -- src/database/migrations/<Nom>` dan keyin shu yerga. */
 export const MIGRATIONS: (new () => unknown)[] = [
@@ -17,4 +18,5 @@ export const MIGRATIONS: (new () => unknown)[] = [
   StaffFaceId1797060000000,
   HeadNurse1797070000000,
   StockExpenses1797080000000,
+  KidneyClsDeformed1797090000000,
 ];
