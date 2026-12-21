@@ -18,6 +18,8 @@ export class PatientRow extends RowBase {
   @col.text(true) allergies: string | null;
   @col.text(true) workplace: string | null;
   @col.text(true) note: string | null;
+  @col.code(20, true) source: string | null;
+  @col.text(true) sourceNote: string | null;
   @col.time() createdAt: Date;
   @col.ref() createdBy: string;
 }

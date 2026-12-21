@@ -80,6 +80,22 @@ describe('reception and cashier', () => {
       await t.rejects(() => rec.post('/api/patients', { ...patientBody(), bloodGroup: 'C' }), 400, 'invalid_input', /bloodGroup/);
       await t.rejects(() => rec.post('/api/patients', { ...patientBody(), phone: 998901234567 }), 400, 'invalid_input', /phone/);
     });
+
+    it('source: saved with its note (trimmed); a blank note is dropped', async () => {
+      const a = await t.cmd<Patient>(() => rec.post('/api/patients', patientBody({ source: 'telegram', sourceNote: '  Xiva yangiliklari ' })), 201);
+      expect(a.result).toMatchObject({ source: 'telegram', sourceNote: 'Xiva yangiliklari' });
+      const b = await t.cmd<Patient>(() => rec.post('/api/patients', patientBody({ source: 'walk_in', sourceNote: '   ' })), 201);
+      expect(b.result.source).toBe('walk_in');
+      expect(b.result).not.toHaveProperty('sourceNote');
+      expect((await t.db()).patients.find((x) => x.id === b.result.id)).not.toHaveProperty('sourceNote');
+    });
+
+    it('source: 400 for an unknown source, a clinic / "other" without a note, a note without a source', async () => {
+      await t.rejects(() => rec.post('/api/patients', patientBody({ source: 'tiktok' as never })), 400, 'invalid_input', /source/);
+      await t.rejects(() => rec.post('/api/patients', patientBody({ source: 'clinic' })), 400, 'invalid_input', /source_note_required/);
+      await t.rejects(() => rec.post('/api/patients', patientBody({ source: 'other', sourceNote: ' ' })), 400, 'invalid_input', /source_note_required/);
+      await t.rejects(() => rec.post('/api/patients', patientBody({ sourceNote: 'Shifo Med' })), 400, 'invalid_input', /source_required/);
+    });
   });
 
   describe('PATCH /api/patients/:id', () => {
@@ -107,6 +123,20 @@ describe('reception and cashier', () => {
       expect(saved).not.toHaveProperty('middleName');
       expect(saved).not.toHaveProperty('allergies');
       expect(saved.workplace).toBe('Maktab');
+    });
+
+    it('source: set on an old patient, changed, cleared together with its note; a clinic keeps its note required', async () => {
+      const p = await createPatient(rec);
+      expect(p).not.toHaveProperty('source');
+      const set = await t.cmd<Patient>(() => rec.patch(`/api/patients/${p.id}`, { patch: { source: 'clinic', sourceNote: 'Shifo Med — Karimov A.' } }), 200);
+      expect(set.result).toMatchObject({ source: 'clinic', sourceNote: 'Shifo Med — Karimov A.' });
+      await t.rejects(() => rec.patch(`/api/patients/${p.id}`, { patch: {}, unset: ['sourceNote'] }), 400, 'invalid_input', /source_note_required/);
+      await t.rejects(() => rec.patch(`/api/patients/${p.id}`, { patch: {}, unset: ['source'] }), 400, 'invalid_input', /source_required/);
+      const changed = await t.cmd<Patient>(() => rec.patch(`/api/patients/${p.id}`, { patch: { source: 'instagram' }, unset: ['sourceNote'] }), 200);
+      expect(changed.result.source).toBe('instagram');
+      expect(changed.result).not.toHaveProperty('sourceNote');
+      const cleared = await t.cmd<Patient>(() => rec.patch(`/api/patients/${p.id}`, { patch: {}, unset: ['source', 'sourceNote'] }), 200);
+      expect(cleared.result).toEqual(p);
     });
 
     it('"unset" of a required field is rejected (400 invalid_input)', async () => {

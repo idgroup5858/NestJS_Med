@@ -158,7 +158,7 @@ export const SERVICES: Service[] = [
   lab('lab_alp', 'Ishqoriy fosfataza', 'Щелочная фосфатаза', 50_000, G_BIO),
   // taxminiy narxlar (blankalarda bor, preyskurant rasmida yo'q)
   lab('lab_lipid', 'Lipid spektri', 'Липидный спектр', 120_000, G_BIO),
-  lab('lab_hba1c', 'Glikozillangan gemoglobin (HbA1c)', 'Гликированный гемоглобин (HbA1c)', 120_000, G_BIO),
+  lab('lab_hba1c', 'Glikirlangan gemoglobin (HbA1c)', 'Гликированный гемоглобин (HbA1c)', 120_000, G_BIO),
   lab('lab_iron', 'Temir (zardobda)', 'Железо сыворотки', 50_000, G_BIO),
   lab('lab_ggt', 'GGT (gamma-glutamiltransferaza)', 'ГГТ (гамма-глутамилтрансфераза)', 50_000, G_BIO),
   lab('lab_amylase', 'Alfa-amilaza', 'Альфа-амилаза', 50_000, G_BIO),
@@ -223,7 +223,8 @@ export const SERVICES: Service[] = [
     "Umumiy (ovqat hazm qilish, siydik ajratish tizimi, jinsiy a'zolar)",
     'Комплексное (ЖКТ, мочевыделительная система, половые органы)',
     180_000,
-    ['liver_gb', 'pancreas', 'spleen', 'kidneys', 'bladder'],
+    // jinsiy a'zolar bemorning jinsiga qarab: erkakda prostata, ayolda kichik chanoq (frontend: orderTemplates)
+    ['liver_gb', 'pancreas', 'spleen', 'kidneys', 'bladder', 'prostate', 'pelvic'],
   ),
   svc('ekg', 'ekg_full', { uz: 'EKG (tahlili bilan)', ru: 'ЭКГ (с расшифровкой)' }, 80_000, { protocolIds: ['ekg'] }),
   svc('ekg', 'ekg_basic', { uz: 'EKG (tahlilsiz)', ru: 'ЭКГ (без расшифровки)' }, 50_000, { protocolIds: ['ekg'] }),

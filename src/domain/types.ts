@@ -274,6 +274,9 @@ export interface Room {
 
 export type BloodGroup = 'O(I)' | 'A(II)' | 'B(III)' | 'AB(IV)'
 
+/** Bemor klinikani qayerdan bilib kelgan: reklama samarasini ko'rish uchun (hisobotlar → «Manbalar»). */
+export type PatientSource = 'instagram' | 'telegram' | 'ads' | 'recommendation' | 'clinic' | 'walk_in' | 'other'
+
 export interface Patient {
   id: ID
   /** karta raqami (blankalardagi "417279") */
@@ -291,6 +294,10 @@ export interface Patient {
   allergies?: string
   workplace?: string
   note?: string
+  /** qayerdan bilib kelgan (bu maydon qo'shilishidan oldingi bemorlarda — yo'q) */
+  source?: PatientSource
+  /** manba tafsiloti: qaysi kanal, qayerdagi banner, kim tavsiya qilgan, qaysi klinika / vrach */
+  sourceNote?: string
   createdAt: ISODateTime
   createdBy: ID
 }

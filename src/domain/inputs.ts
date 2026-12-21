@@ -10,6 +10,7 @@ import type {
   ISODate,
   LabResult,
   Patient,
+  PatientSource,
   Prescription,
   ProtocolResult,
   Staff,
@@ -40,8 +41,20 @@ export type VisitPatch = Partial<
   Pick<Visit, 'complaints' | 'anamnesis' | 'examination' | 'vitals' | 'diagnoses' | 'recommendations' | 'nextVisitDate'>
 >
 
+/** Bemor manbalari (tanlash ro'yxati tartibida). */
+export const PATIENT_SOURCES = ['instagram', 'telegram', 'ads', 'recommendation', 'clinic', 'walk_in', 'other'] as const satisfies readonly PatientSource[]
+/** Bu manbalarda tafsilot (`sourceNote`) majburiy: klinika nomi / vrach, «boshqa» — nimadan bilgani. */
+export const SOURCE_NOTE_REQUIRED: readonly PatientSource[] = ['clinic', 'other']
+
+/** Manba qoidasi buzilganmi: tafsilot majburiy, lekin yo'q; yoki manbasiz tafsilot. Server ham shu bilan tekshiradi. */
+export function patientSourceProblem(p: Pick<Patient, 'source' | 'sourceNote'>): 'source_note_required' | 'source_required' | undefined {
+  if (p.source && SOURCE_NOTE_REQUIRED.includes(p.source) && !p.sourceNote?.trim()) return 'source_note_required'
+  if (!p.source && p.sourceNote) return 'source_required'
+  return undefined
+}
+
 /** Bo'shatish mumkin bo'lgan (ixtiyoriy) maydonlar — `PatchBody.unset` da faqat shular (server ham tekshiradi). */
-export const PATIENT_UNSET = ['middleName', 'bloodGroup', 'rh', 'allergies', 'workplace', 'note'] as const satisfies readonly (keyof PatientInput)[]
+export const PATIENT_UNSET = ['middleName', 'bloodGroup', 'rh', 'allergies', 'workplace', 'note', 'source', 'sourceNote'] as const satisfies readonly (keyof PatientInput)[]
 /** `diagnoses` — majburiy (bo'sh ro'yxat bo'lishi mumkin). */
 export const VISIT_UNSET = ['complaints', 'anamnesis', 'examination', 'vitals', 'recommendations', 'nextVisitDate'] as const satisfies readonly (keyof VisitPatch)[]
 export const SETTINGS_UNSET = ['defaultReferralPercent', 'referralPercents', 'maxDiscountPercent'] as const satisfies readonly (keyof ClinicSettings)[]

@@ -3,7 +3,7 @@ import { fail } from '../common/errors';
 import { consultPrice, followUpInfo, orderQtySuffix, stayBill } from '../domain/clinic';
 import { nowISO, todayISO } from '../domain/dates';
 import type { CommandResponse } from '../domain/api';
-import type { CreateOrdersInput, CreateVisitInput, PatchBody, PatientInput, PayInput, SettleStayInput } from '../domain/inputs';
+import { patientSourceProblem, type CreateOrdersInput, type CreateVisitInput, type PatchBody, type PatientInput, type PayInput, type SettleStayInput } from '../domain/inputs';
 import { buildCheckout, checkoutProblem, discountFromPercent, discountLimit, type CheckoutInput } from '../domain/payments';
 import type { Db, ID, LText, Order, Patient, Payment, PaymentLine, Staff, Visit } from '../domain/types';
 import { StoreService } from '../store/store.service';
@@ -11,6 +11,15 @@ import { applyPatch, need, plain } from './rules';
 
 /** Chek qatori nomi: xizmat + miqdor ("Massaj — 10 seans × 3 Ed"). */
 const orderLineTitle = (o: Order): LText => ({ uz: o.title.uz + orderQtySuffix(o, 'uz'), ru: o.title.ru + orderQtySuffix(o, 'ru') });
+
+/** Manba tafsiloti: bo'sh matn — yo'q; klinika / «boshqa» da majburiy, manbasiz — bo'lmaydi (`invalid_input`). */
+function checkSource(p: Patient): void {
+  const note = p.sourceNote?.trim();
+  if (note) p.sourceNote = note;
+  else delete p.sourceNote;
+  const problem = patientSourceProblem(p);
+  if (problem) fail('invalid_input', problem);
+}
 
 /** Chek maydonlari: avval tekshiruv (`payment_invalid` + sabab), keyin yig'ish. */
 function checkout(lines: PaymentLine[], input: CheckoutInput, limit: number) {
@@ -37,6 +46,7 @@ export class ReceptionService {
     return this.store.run(me, { patients: 'none' }, (d, ctx) => {
       d.counters.card += 1;
       const patient: Patient = { ...plain(input), id: ctx.uid('p'), cardNo: d.counters.card, createdAt: nowISO(), createdBy: me.id };
+      checkSource(patient);
       d.patients.push(patient);
       return patient;
     });
@@ -49,6 +59,7 @@ export class ReceptionService {
         'Bemor',
       );
       applyPatch(p, plain(body.patch), body.unset);
+      checkSource(p);
       return p;
     });
   }

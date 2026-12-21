@@ -19,6 +19,7 @@ import {
 } from 'class-validator';
 import { ID_PATTERN, TIME_PATTERN, keysMatch } from '../../common/dto';
 import {
+  PATIENT_SOURCES,
   PATIENT_UNSET,
   VISIT_UNSET,
   type AdmitInput,
@@ -99,6 +100,15 @@ export class PatientDto {
   @IsString()
   @MaxLength(4000)
   note?: string;
+
+  @IsOptional()
+  @IsIn(PATIENT_SOURCES)
+  source?: PatientInput['source'];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  sourceNote?: string;
 }
 keysMatch<PatientDto, PatientInput>(true);
 
@@ -161,6 +171,15 @@ export class PatientPatchDto {
   @IsString()
   @MaxLength(4000)
   note?: string;
+
+  @IsOptional()
+  @IsIn(PATIENT_SOURCES)
+  source?: PatientInput['source'];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  sourceNote?: string;
 }
 keysMatch<PatientPatchDto, PatientInput>(true);
 
