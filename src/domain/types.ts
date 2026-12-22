@@ -543,6 +543,8 @@ export interface Stay {
   outcome?: StayOutcome
   /** vrach kundaligi */
   diary: { id: ID; at: ISODateTime; doctorId: ID; text: string }[]
+  /** bo'lim shifokorlarining ko'rigi (tekshirish va davolash rejasi) */
+  exams?: { id: ID; at: ISODateTime; doctorId: ID; text: string }[]
   /** yakuniy hisob-kitob to'langan */
   settled: boolean
   paymentId?: ID

@@ -144,6 +144,15 @@ export class DoctorService {
   }
 
   addDiary(me: Staff, stayId: ID, input: DiaryInput): Promise<CommandResponse<Stay>> {
+    return this.addNote(me, stayId, input, 'diary');
+  }
+
+  /** Bo'lim shifokorlarining ko'rigi (tekshirish va davolash rejasi) — istalgan vrach yozadi. */
+  addStayExam(me: Staff, stayId: ID, input: DiaryInput): Promise<CommandResponse<Stay>> {
+    return this.addNote(me, stayId, input, 'exams');
+  }
+
+  private addNote(me: Staff, stayId: ID, input: DiaryInput, kind: 'diary' | 'exams'): Promise<CommandResponse<Stay>> {
     const text = input.text.trim();
     if (!text) fail('invalid_input', 'text');
     return this.store.run(me, { stays: { ids: [stayId] } }, (d, ctx) => {
@@ -153,7 +162,7 @@ export class DoctorService {
       );
       // chiqarilgan bemorning kasallik tarixi yopiq (UI ham kundalikni faqat faol bemorga ko'rsatadi)
       if (stay.status !== 'active') fail('stay_closed');
-      stay.diary.push({ id: ctx.uid('d'), at: nowISO(), doctorId: me.id, text });
+      stay[kind] = [...(stay[kind] ?? []), { id: ctx.uid('d'), at: nowISO(), doctorId: me.id, text }];
       return stay;
     });
   }

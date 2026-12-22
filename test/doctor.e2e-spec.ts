@@ -390,6 +390,28 @@ describe('doctor', () => {
     });
   });
 
+  describe('POST /api/stays/:id/exams', () => {
+    it('any doctor adds exams; the diary is untouched', async () => {
+      const stay = await newStay();
+      await ok(doc1.post(`/api/stays/${stay.id}/exams`, { text: 'Birinchi' }), 201);
+      const { result, patch } = await t.cmd<Stay>(() => doc2.post(`/api/stays/${stay.id}/exams`, { text: '  EKG, UZI  ' }), 201);
+      expect(result.exams).toMatchObject([
+        { doctorId: 'u_doc1', text: 'Birinchi' },
+        { doctorId: 'u_doc2', text: 'EKG, UZI' },
+      ]);
+      expect(result.diary).toEqual([]);
+      expect(upsertedRow(patch, 'stays', stay.id)).toEqual(result);
+    });
+
+    it('400 empty; 403 reception, nurse; 409 discharged', async () => {
+      const stay = await newStay();
+      await t.rejects(() => doc1.post(`/api/stays/${stay.id}/exams`, { text: '  ' }), 400, 'invalid_input', /text/);
+      await t.forbidden(['u_rec1', 'u_nurse1'], (api) => api.post(`/api/stays/${stay.id}/exams`, { text: 'x' }));
+      await ok(doc1.post(`/api/stays/${stay.id}/discharge`, { finalDiagnosis: DIAGNOSIS, outcome: 'improved' }), 201);
+      await t.rejects(() => doc1.post(`/api/stays/${stay.id}/exams`, { text: 'x' }), 409, 'stay_closed');
+    });
+  });
+
   describe('POST /api/stays/:id/diary', () => {
     it('adds a (trimmed) diary entry by the token doctor; patch has the stay', async () => {
       const stay = await newStay();

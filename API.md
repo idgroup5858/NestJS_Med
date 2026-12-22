@@ -74,6 +74,7 @@ yuborgan summaga ishonilmaydi; xodimlar ulushi — oylik yopilganda (`payrollMon
 | `POST /stays` | V, A | `{ patientId, visitId?, roomId, bed, withCompanion, emergency, transport, diagnosis }` → `Stay` — `already_admitted`, `bed_taken`, `room_inactive` |
 | `POST /stays/:id/move` | V, A | `{ roomId, bed, withCompanion? }` — boshqa palata/o'ringa o'tkazish — `bed_taken`, `stay_closed` |
 | `POST /stays/:id/diary` | V, A | `{ text }` — kundalik yozuvi |
+| `POST /stays/:id/exams` | V, A | `{ text }` — bo'lim shifokorlarining ko'rigi (tekshirish va davolash rejasi) |
 | `POST /stays/:id/discharge` | V, A | `{ finalDiagnosis, outcome }` — faol tayinlovlar to'xtatiladi |
 | `POST /prescriptions` | V, A | `{ patientId, stayId?, visitId?, drug, dose, route, times: ["08:00", "20:00"], startDate, days, note? }` → `Prescription` — statsionar bo'lsa faol va shu bemorniki (`stay_closed`, `wrong_patient`) |
 | `POST /prescriptions/:id/stop` | V, A | tayinlovni to'xtatish |

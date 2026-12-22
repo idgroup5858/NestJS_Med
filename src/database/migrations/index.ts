@@ -13,6 +13,7 @@ import { ProtocolFormFields1797120000000 } from './1797120000000-ProtocolFormFie
 import { HbA1cName1797130000000 } from './1797130000000-HbA1cName';
 import { PatientSource1797140000000 } from './1797140000000-PatientSource';
 import { MassageUnitName1797150000000 } from './1797150000000-MassageUnitName';
+import { StayExams1797160000000 } from './1797160000000-StayExams';
 
 /** Migratsiyalar ro'yxati (tartib bilan). Yangisi `npm run migration:generate -- src/database/migrations/<Nom>` dan keyin shu yerga. */
 export const MIGRATIONS: (new () => unknown)[] = [
@@ -31,4 +32,5 @@ export const MIGRATIONS: (new () => unknown)[] = [
   HbA1cName1797130000000,
   PatientSource1797140000000,
   MassageUnitName1797150000000,
+  StayExams1797160000000,
 ];

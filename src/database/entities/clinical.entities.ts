@@ -136,6 +136,7 @@ export class StayRow extends RowBase {
   @col.json(true) finalDiagnosis: unknown;
   @col.code(20, true) outcome: string | null;
   @col.json() diary: unknown;
+  @col.json(true) exams: unknown;
   @col.bool() settled: boolean;
   @col.ref(true) paymentId: string | null;
 }

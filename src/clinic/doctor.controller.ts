@@ -41,6 +41,11 @@ export class DoctorController {
     return this.doctor.addDiary(me, id, dto);
   }
 
+  @Post('stays/:id/exams')
+  addStayExam(@CurrentUser() me: Staff, @Param('id', IdPipe) id: string, @Body() dto: DiaryDto) {
+    return this.doctor.addStayExam(me, id, dto);
+  }
+
   @Post('stays/:id/discharge')
   discharge(@CurrentUser() me: Staff, @Param('id', IdPipe) id: string, @Body() dto: DischargeDto) {
     return this.doctor.discharge(me, id, dto);
