@@ -522,6 +522,16 @@ export interface BedSegment {
 
 export type StayOutcome = 'recovered' | 'improved' | 'unchanged' | 'worse' | 'transferred'
 
+/** Statsionar kartadagi vrach yozuvi (kundalik yoki ko'rik). */
+export interface StayNote {
+  id: ID
+  at: ISODateTime
+  doctorId: ID
+  text: string
+  /** oxirgi tahrirlangan vaqti */
+  editedAt?: ISODateTime
+}
+
 export interface Stay {
   id: ID
   /** kasallik tarixi raqami */
@@ -542,9 +552,9 @@ export interface Stay {
   finalDiagnosis?: Diagnosis[]
   outcome?: StayOutcome
   /** vrach kundaligi */
-  diary: { id: ID; at: ISODateTime; doctorId: ID; text: string }[]
+  diary: StayNote[]
   /** bo'lim shifokorlarining ko'rigi (tekshirish va davolash rejasi) */
-  exams?: { id: ID; at: ISODateTime; doctorId: ID; text: string }[]
+  exams?: StayNote[]
   /** yakuniy hisob-kitob to'langan */
   settled: boolean
   paymentId?: ID

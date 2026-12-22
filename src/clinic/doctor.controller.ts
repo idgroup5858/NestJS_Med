@@ -1,4 +1,4 @@
-import { Body, Controller, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Param, Patch, Post } from '@nestjs/common';
 import { CurrentUser, Roles } from '../auth/decorators';
 import type { Staff } from '../domain/types';
 import { DoctorService } from './doctor.service';
@@ -44,6 +44,26 @@ export class DoctorController {
   @Post('stays/:id/exams')
   addStayExam(@CurrentUser() me: Staff, @Param('id', IdPipe) id: string, @Body() dto: DiaryDto) {
     return this.doctor.addStayExam(me, id, dto);
+  }
+
+  @Patch('stays/:id/diary/:noteId')
+  editDiary(@CurrentUser() me: Staff, @Param('id', IdPipe) id: string, @Param('noteId', IdPipe) noteId: string, @Body() dto: DiaryDto) {
+    return this.doctor.editNote(me, id, 'diary', noteId, dto);
+  }
+
+  @Delete('stays/:id/diary/:noteId')
+  removeDiary(@CurrentUser() me: Staff, @Param('id', IdPipe) id: string, @Param('noteId', IdPipe) noteId: string) {
+    return this.doctor.removeNote(me, id, 'diary', noteId);
+  }
+
+  @Patch('stays/:id/exams/:noteId')
+  editStayExam(@CurrentUser() me: Staff, @Param('id', IdPipe) id: string, @Param('noteId', IdPipe) noteId: string, @Body() dto: DiaryDto) {
+    return this.doctor.editNote(me, id, 'exams', noteId, dto);
+  }
+
+  @Delete('stays/:id/exams/:noteId')
+  removeStayExam(@CurrentUser() me: Staff, @Param('id', IdPipe) id: string, @Param('noteId', IdPipe) noteId: string) {
+    return this.doctor.removeNote(me, id, 'exams', noteId);
   }
 
   @Post('stays/:id/discharge')

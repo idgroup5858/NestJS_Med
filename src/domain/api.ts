@@ -146,6 +146,7 @@ export type ErrorCode =
   | 'faceid_checkout_required'
   // qabul va yo'llanmalar
   | 'not_owner'
+  | 'not_author'
   | 'visit_unpaid'
   | 'visit_cancelled'
   | 'cannot_cancel'

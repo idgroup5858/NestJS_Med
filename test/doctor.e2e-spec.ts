@@ -390,6 +390,39 @@ describe('doctor', () => {
     });
   });
 
+  describe.each(['diary', 'exams'] as const)('PATCH / DELETE /api/stays/:id/%s/:noteId', (kind) => {
+    const add = async (stayId: string) => {
+      const { result } = await t.cmd<Stay>(() => doc1.post(`/api/stays/${stayId}/${kind}`, { text: 'Xato' }), 201);
+      return result[kind]!.at(-1)!;
+    };
+
+    it('the author edits (date kept, editedAt set) and deletes only that note', async () => {
+      const stay = await newStay();
+      const first = await add(stay.id);
+      const note = await add(stay.id);
+      const url = `/api/stays/${stay.id}/${kind}/${note.id}`;
+      const edited = await t.cmd<Stay>(() => doc1.patch(url, { text: ' Togri ' }), 200);
+      expect(edited.result[kind]).toEqual([first, { ...note, text: 'Togri', editedAt: expect.any(String) }]);
+      const removed = await t.cmd<Stay>(() => doc1.delete(url), 200);
+      expect(removed.result[kind]).toEqual([first]);
+      expect(upsertedRow(removed.patch, 'stays', stay.id)).toEqual(removed.result);
+      await t.rejects(() => doc1.delete(url), 404, 'not_found');
+    });
+
+    it('403 another doctor, reception, nurse; 400 empty; 409 discharged', async () => {
+      const stay = await newStay();
+      const note = await add(stay.id);
+      const url = `/api/stays/${stay.id}/${kind}/${note.id}`;
+      await t.rejects(() => doc2.patch(url, { text: 'x' }), 403, 'not_author');
+      await t.rejects(() => doc2.delete(url), 403, 'not_author');
+      await t.forbidden(['u_rec1', 'u_nurse1'], (api) => api.delete(url));
+      await t.rejects(() => doc1.patch(url, { text: '  ' }), 400, 'invalid_input', /text/);
+      await ok(doc1.post(`/api/stays/${stay.id}/discharge`, { finalDiagnosis: DIAGNOSIS, outcome: 'improved' }), 201);
+      await t.rejects(() => doc1.patch(url, { text: 'x' }), 409, 'stay_closed');
+      await t.rejects(() => doc1.delete(url), 409, 'stay_closed');
+    });
+  });
+
   describe('POST /api/stays/:id/exams', () => {
     it('any doctor adds exams; the diary is untouched', async () => {
       const stay = await newStay();

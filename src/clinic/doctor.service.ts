@@ -4,7 +4,7 @@ import { currentBed, roomRate } from '../domain/clinic';
 import { nowISO } from '../domain/dates';
 import type { CommandResponse } from '../domain/api';
 import type { AdmitInput, DiaryInput, DischargeInput, MoveBedInput, PatchBody, PrescriptionInput, VisitPatch } from '../domain/inputs';
-import type { Db, ID, Prescription, Room, Staff, Stay, Visit } from '../domain/types';
+import type { Db, ID, Prescription, Room, Staff, Stay, StayNote, Visit } from '../domain/types';
 import { StoreService } from '../store/store.service';
 import { applyPatch, assertVisitWork, bedTaken, need, plain } from './rules';
 
@@ -163,6 +163,41 @@ export class DoctorService {
       // chiqarilgan bemorning kasallik tarixi yopiq (UI ham kundalikni faqat faol bemorga ko'rsatadi)
       if (stay.status !== 'active') fail('stay_closed');
       stay[kind] = [...(stay[kind] ?? []), { id: ctx.uid('d'), at: nowISO(), doctorId: me.id, text }];
+      return stay;
+    });
+  }
+
+  editNote(me: Staff, stayId: ID, kind: 'diary' | 'exams', noteId: ID, input: DiaryInput): Promise<CommandResponse<Stay>> {
+    const text = input.text.trim();
+    if (!text) fail('invalid_input', 'text');
+    return this.changeNote(me, stayId, kind, noteId, (notes, note) => notes.map((n) => (n === note ? { ...n, text, editedAt: nowISO() } : n)));
+  }
+
+  removeNote(me: Staff, stayId: ID, kind: 'diary' | 'exams', noteId: ID): Promise<CommandResponse<Stay>> {
+    return this.changeNote(me, stayId, kind, noteId, (notes, note) => notes.filter((n) => n !== note));
+  }
+
+  /** Yozuvni faqat uni kiritgan vrach (yoki admin) o'zgartiradi, faqat bemor yotgan paytda. */
+  private changeNote(
+    me: Staff,
+    stayId: ID,
+    kind: 'diary' | 'exams',
+    noteId: ID,
+    change: (notes: StayNote[], note: StayNote) => StayNote[],
+  ): Promise<CommandResponse<Stay>> {
+    return this.store.run(me, { stays: { ids: [stayId] } }, (d) => {
+      const stay = need(
+        d.stays.find((s) => s.id === stayId),
+        'Statsionar',
+      );
+      if (stay.status !== 'active') fail('stay_closed');
+      const notes = stay[kind] ?? [];
+      const note = need(
+        notes.find((n) => n.id === noteId),
+        'Yozuv',
+      );
+      if (me.role !== 'admin' && note.doctorId !== me.id) fail('not_author');
+      stay[kind] = change(notes, note);
       return stay;
     });
   }
