@@ -9,7 +9,7 @@ import type { Db, ID, LText, Order, Patient, Payment, PaymentLine, Staff, Visit 
 import { StoreService } from '../store/store.service';
 import { applyPatch, need, plain } from './rules';
 
-/** Chek qatori nomi: xizmat + miqdor ("Massaj — 10 seans × 3 Ed"). */
+/** Chek qatori nomi: xizmat + miqdor ("Massaj — 10 seans × 3 birlik"). */
 const orderLineTitle = (o: Order): LText => ({ uz: o.title.uz + orderQtySuffix(o, 'uz'), ru: o.title.ru + orderQtySuffix(o, 'ru') });
 
 /** Manba tafsiloti: bo'sh matn — yo'q; klinika / «boshqa» da majburiy, manbasiz — bo'lmaydi (`invalid_input`). */

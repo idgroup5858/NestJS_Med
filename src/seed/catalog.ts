@@ -248,7 +248,7 @@ export const SERVICES: Service[] = [
   physio('ph_light_bath', "Yorug'lik vannasi", 'Световая ванна'),
   physio('ph_irt', 'IRT (igna bilan davolash)', 'ИРТ (иглорефлексотерапия)'),
 
-  // Massaj (02.01.2025): 1 Ed = 8 daqiqa = 12 000
+  // Massaj (02.01.2025): 1 birlik = 8 daqiqa = 12 000
   svc('massage', 'massage', { uz: 'Massaj', ru: 'Массаж' }, 12_000, { perUnit: true }),
 ]
 

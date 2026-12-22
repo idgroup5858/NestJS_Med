@@ -51,11 +51,11 @@ export function findStaff(db: Db, id: ID | undefined): Staff | undefined {
 
 // Toifalar (kim nimani bajaradi, tartibi) — `./categories`.
 
-/** Buyurtma nomiga miqdor qo'shimchasi: " — 10 seans × 3 Ed" */
+/** Buyurtma nomiga miqdor qo'shimchasi: " — 10 seans × 3 birlik" (ruscha " — 10 сеанс. × 3 ед.") */
 export function orderQtySuffix(o: Pick<Order, 'qty' | 'units' | 'category'>, lang: 'uz' | 'ru'): string {
   const parts: string[] = []
   if (o.qty > 1 || o.category === 'physio' || o.category === 'massage') parts.push(lang === 'ru' ? `${o.qty} сеанс.` : `${o.qty} seans`)
-  if (o.units) parts.push(`${o.units} ${lang === 'ru' ? 'ед.' : 'Ed'}`)
+  if (o.units) parts.push(`${o.units} ${lang === 'ru' ? 'ед.' : 'birlik'}`)
   return parts.length ? ` — ${parts.join(' × ')}` : ''
 }
 

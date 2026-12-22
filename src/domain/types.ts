@@ -393,7 +393,7 @@ export interface Order {
   unitPrice: number
   /** fizio/massaj — seanslar soni, qolganlar — 1 */
   qty: number
-  /** massaj: bir seansdagi birliklar (Ed) — narx = unitPrice × units × qty */
+  /** massaj: bir seansdagi birliklar — narx = unitPrice × units × qty */
   units?: number
   total: number
   createdAt: ISODateTime

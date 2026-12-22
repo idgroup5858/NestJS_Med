@@ -69,7 +69,7 @@ export interface OrderItemInput {
   serviceId: ID
   /** fizio/massaj — seanslar soni */
   qty?: number
-  /** massaj — bir seansdagi birliklar (Ed) */
+  /** massaj — bir seansdagi birliklar */
   units?: number
   note?: string
 }
