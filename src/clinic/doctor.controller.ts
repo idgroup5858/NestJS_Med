@@ -3,7 +3,7 @@ import { CurrentUser, Roles } from '../auth/decorators';
 import type { Staff } from '../domain/types';
 import { DoctorService } from './doctor.service';
 import { IdPipe } from './dto/common.dto';
-import { AdmitDto, DiaryDto, DischargeDto, MoveBedDto, PrescriptionDto, VisitPatchBody } from './dto/clinical.dto';
+import { AdmitDto, DiaryDto, DischargeDto, MoveBedDto, PrescriptionDto, PrescriptionPatchBody, VisitPatchBody } from './dto/clinical.dto';
 
 /** Vrach: qabul, statsionar, tayinlovlar (admin ham bajara oladi). */
 @Roles('doctor', 'admin')
@@ -74,6 +74,11 @@ export class DoctorController {
   @Post('prescriptions')
   addPrescription(@CurrentUser() me: Staff, @Body() dto: PrescriptionDto) {
     return this.doctor.addPrescription(me, dto);
+  }
+
+  @Patch('prescriptions/:id')
+  editPrescription(@CurrentUser() me: Staff, @Param('id', IdPipe) id: string, @Body() body: PrescriptionPatchBody) {
+    return this.doctor.editPrescription(me, id, body);
   }
 
   @Post('prescriptions/:id/stop')

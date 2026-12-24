@@ -616,6 +616,116 @@ describe('doctor', () => {
     });
   });
 
+  describe('PATCH /api/prescriptions/:id', () => {
+    const edit = (api: Api, id: string, patch: object, unset?: string[]) => api.patch(`/api/prescriptions/${id}`, unset ? { patch, unset } : { patch });
+    // one stay for the whole block (discharged by its last test): the demo clinic has few free beds
+    let stay: Stay;
+
+    beforeAll(async () => {
+      stay = await newStay();
+    });
+
+    // a prescription the nurse has already started — nurse.e2e-spec ("a prescription edited by the doctor")
+    it('nothing done yet: changed in place; times de-duplicated and sorted, drug and note trimmed; only this row in the patch', async () => {
+      const rx = await newRx(doc1, { patientId: stay.patientId, stayId: stay.id, note: 'sekin' });
+      const change = { drug: '  Ampitsillin ', dose: '2 g', route: 'iv', times: ['21:00', '09:00', '21:00'], days: 3, note: ' ovqatdan keyin ' };
+      const { result, patch } = await t.cmd<Prescription>(() => edit(doc1, rx.id, change), 200);
+      expect(result).toEqual({
+        ...rx,
+        drug: 'Ampitsillin',
+        dose: '2 g',
+        route: 'iv',
+        times: ['09:00', '21:00'],
+        days: 3,
+        note: 'ovqatdan keyin',
+        createdAt: expect.any(String),
+      });
+      expect(patch.upsert).toEqual({ prescriptions: [result] });
+      expect((await t.db()).prescriptions.filter((r) => r.id === rx.id || r.replacesId === rx.id)).toEqual([result]);
+    });
+
+    it('only the sent fields change; the note is removed with "unset" or an empty text', async () => {
+      const rx = await newRx(doc1, { patientId: stay.patientId, stayId: stay.id, note: 'sekin' });
+      const days = await t.cmd<Prescription>(() => edit(doc1, rx.id, { days: 10 }), 200);
+      expect(days.result).toEqual({ ...rx, days: 10 });
+      const { result } = await t.cmd<Prescription>(() => edit(doc1, rx.id, {}, ['note']), 200);
+      expect(result.note).toBeUndefined();
+      await ok(edit(doc1, rx.id, { note: 'yana' }), 200);
+      expect((await t.cmd<Prescription>(() => edit(doc1, rx.id, { note: '   ' }), 200)).result.note).toBeUndefined();
+    });
+
+    it('an outpatient recipe is changed in place too, also with past dates', async () => {
+      const { patient, visit } = await paidVisit(rec, 'u_doc1');
+      const rx = await newRx(doc1, { patientId: patient.id, visitId: visit.id, startDate: '2026-01-05', days: 7 });
+      const { result } = await t.cmd<Prescription>(() => edit(doc1, rx.id, { dose: '500 mg', days: 3 }), 200);
+      expect(result).toEqual({ ...rx, dose: '500 mg', days: 3 });
+    });
+
+    it('the doctor who changed the treatment is the one to ask; days or a correction by the admin do not change the doctor', async () => {
+      const rx = await newRx(doc1, { patientId: stay.patientId, stayId: stay.id });
+      expect((await t.cmd<Prescription>(() => edit(doc2, rx.id, { days: 6 }), 200)).result.doctorId).toBe('u_doc1');
+      expect((await t.cmd<Prescription>(() => edit(admin, rx.id, { dose: '1,5 g' }), 200)).result.doctorId).toBe('u_doc1');
+      expect((await t.cmd<Prescription>(() => edit(doc2, rx.id, { dose: '2 g' }), 200)).result.doctorId).toBe('u_doc2');
+    });
+
+    it('the same values change nothing', async () => {
+      const rx = await newRx(doc1, { patientId: stay.patientId, stayId: stay.id });
+      const { result } = await t.noop<Prescription>(() => edit(doc2, rx.id, { drug: rx.drug, dose: rx.dose, times: ['20:00', '08:00'], days: rx.days }));
+      expect(result).toEqual(rx);
+      await t.noop(() => edit(doc1, rx.id, {}));
+    });
+
+    it('409 rx_days when the chosen days are over', async () => {
+      const rx = await newRx(doc1, { patientId: stay.patientId, stayId: stay.id });
+      await t.rejects(() => edit(doc1, rx.id, { dose: '2 g', startDate: '2026-01-05', days: 3 }), 409, 'rx_days', /days >= \d+/);
+    });
+
+    it('409 rx_stopped for a stopped prescription, stay_closed after the discharge', async () => {
+      const rx = await newRx(doc1, { patientId: stay.patientId, stayId: stay.id });
+      const other = await newRx(doc1, { patientId: stay.patientId, stayId: stay.id });
+      await ok(doc1.post(`/api/prescriptions/${rx.id}/stop`), 201);
+      await t.rejects(() => edit(doc1, rx.id, { dose: '2 g' }), 409, 'rx_stopped');
+      await t.rejects(() => edit(doc1, rx.id, { note: 'x' }), 409, 'rx_stopped');
+      await ok(doc1.post(`/api/stays/${stay.id}/discharge`, { finalDiagnosis: DIAGNOSIS, outcome: 'recovered' }), 201);
+      await t.rejects(() => edit(doc1, other.id, { dose: '2 g' }), 409, 'stay_closed');
+    });
+
+    it('404 unknown prescription; 403 nurse, reception, lab; 401', async () => {
+      await t.rejects(() => edit(doc1, 'rx_nope', { dose: '2 g' }), 404, 'not_found', 'Tayinlov');
+      const p = await createPatient(rec);
+      const rx = await newRx(doc1, { patientId: p.id });
+      await t.forbidden(['u_nurse1', 'u_rec1', 'u_lab'], (api) => edit(api, rx.id, { dose: '2 g' }));
+      await t.unauthorized((api) => edit(api, rx.id, { dose: '2 g' }));
+    });
+
+    it('the patient, the stay, the status and the link are not taken from the body', async () => {
+      const p = await createPatient(rec);
+      const rx = await newRx(doc1, { patientId: p.id });
+      const { result } = await t.noop<Prescription>(() => edit(doc1, rx.id, { patientId: 'p1', stayId: 's1', visitId: 'v1', status: 'stopped', doctorId: 'u_doc5', replacesId: 'rx1', createdAt: '2026-01-01T00:00:00.000Z' }));
+      expect(result).toEqual(rx);
+    });
+
+    it('400 invalid_input for a bad body', async () => {
+      const p = await createPatient(rec);
+      const rx = await newRx(doc1, { patientId: p.id });
+      const bad: [object, RegExp][] = [
+        [{ times: [] }, /times/],
+        [{ times: ['8:00'] }, /times/],
+        [{ days: 0 }, /days/],
+        [{ days: 366 }, /days/],
+        [{ days: '5' }, /days/],
+        [{ route: 'nasal' }, /route/],
+        [{ drug: '' }, /drug/],
+        [{ drug: '   ' }, /drug/],
+        [{ drug: null }, /drug/],
+        [{ startDate: '11/12/2026' }, /startDate/],
+      ];
+      for (const [patch, detail] of bad) await t.rejects(() => edit(doc1, rx.id, patch), 400, 'invalid_input', detail);
+      await t.rejects(() => edit(doc1, rx.id, {}, ['dose']), 400, 'invalid_input', /unset/);
+      await t.rejects(() => doc1.patch(`/api/prescriptions/${rx.id}`, { dose: '2 g' }), 400, 'invalid_input');
+    });
+  });
+
   describe('POST /api/prescriptions/:id/stop', () => {
     it('stops a prescription: status stopped + stoppedAt; patch has the row', async () => {
       const stay = await newStay();

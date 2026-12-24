@@ -1,6 +1,6 @@
 // AVTOMATIK NUSXA — ReactJS_Med/src/domain/clinic.ts. O'sha yerda o'zgartiring, keyin: npm run sync:domain
 import { categoryOrder } from './categories'
-import { addDays, atTime, dateOf, daysInMonth, diffDays, nowMs, todayISO } from './dates'
+import { addDays, atTime, dateOf, daysInMonth, diffDays, nowMs, toISODate, todayISO } from './dates'
 import type {
   BedSegment,
   CategoryPercents,
@@ -262,6 +262,62 @@ export function rxBeforeCreated(rx: Prescription, due: Date): boolean {
   return due.getTime() < Date.parse(rx.createdAt) - RX_BACKDATE_MS
 }
 
+/** Tayinlovlar va belgilar indeksi (`rxTimesOn` uchun: ko'p tayinlov va kun bo'yicha chaqirilganda bir marta tuziladi). */
+export interface RxIndex {
+  marks: Map<string, TaskMark>
+  rx: Map<ID, Prescription>
+  /** tahrirda to'xtab, shu kunning o'zidan yangisi boshlangan tayinlovlar */
+  replaced: Set<ID>
+}
+
+export function rxIndex(db: Pick<Db, 'prescriptions' | 'taskMarks'>): RxIndex {
+  const rx = byId(db.prescriptions)
+  const replaced = new Set<ID>()
+  for (const r of db.prescriptions) {
+    const prev = r.replacesId ? rx.get(r.replacesId) : undefined
+    if (prev?.stoppedAt && r.startDate <= dateOf(prev.stoppedAt)) replaced.add(prev.id)
+  }
+  return { marks: new Map(db.taskMarks.map((m) => [m.id, m])), rx, replaced }
+}
+
+/**
+ * Tahrirlangan kuni shu vaqt eski tayinlovda nima bo'lgan: 'marked' — hamshira belgilagan (yangisida qayta chiqmaydi, aks
+ * holda dori ikki marta beriladi), 'open' — belgilanmagan vazifa edi (kechikkani ham yangisiga o'tadi). undefined —
+ * odatdagi qoida (yangi vaqt). Bir kunda bir necha marta tahrirlangan bo'lishi mumkin.
+ */
+function slotBefore(ix: RxIndex, rx: Prescription, date: ISODate, time: string): 'marked' | 'open' | undefined {
+  const prev = rx.replacesId && dateOf(rx.createdAt) === date ? ix.rx.get(rx.replacesId) : undefined
+  if (!prev) return undefined
+  if (ix.marks.has(taskKey(prev.id, date, time))) return 'marked'
+  const before = slotBefore(ix, prev, date, time)
+  // o'sha kuni eskisi hali boshlanmagan edi — undan oldingisidagi holat
+  if (before === 'marked' || !rxDates(prev).includes(date)) return before
+  if (!prev.times.includes(time)) return undefined
+  return before === 'open' || !rxBeforeCreated(prev, atTime(date, time)) ? 'open' : undefined
+}
+
+/**
+ * Tayinlovning [date] kunidagi vaqtlari — hamshira vazifalari va tayinlovlar varaqasi uchun bitta qoida:
+ *   - belgilangan vaqt — bo'lgan ish, doim ko'rinadi (dori vaqtidan oldinroq berilib, keyin tayinlov to'xtatilsa ham);
+ *   - to'xtatilgan / chiqarilgan paytdan keyingi va yozilishidan ancha oldingi (`rxBeforeCreated`) vaqtlar yo'q;
+ *   - tahrirlangan kuni: eskisida faqat belgilangan vaqtlar qoladi (yangisida qayta chiqmaydi), belgilanmaganlari
+ *     yangisiga o'tadi (`slotBefore`).
+ */
+export function rxTimesOn(ix: RxIndex, rx: Prescription, stay: Stay, date: ISODate): string[] {
+  // chiqarilgan bemor: chiqqan kundan keyingi vazifalar yo'q
+  if (date < dateOf(stay.admittedAt) || (stay.dischargedAt && date > dateOf(stay.dischargedAt))) return []
+  if (!rxDates(rx).includes(date)) return []
+  const stoppedAt = rx.status === 'stopped' ? rx.stoppedAt : undefined
+  return rx.times.filter((time) => {
+    if (ix.marks.has(taskKey(rx.id, date, time))) return true
+    const due = atTime(date, time)
+    if (stay.dischargedAt && due > new Date(stay.dischargedAt)) return false
+    if (stoppedAt && (due > new Date(stoppedAt) || (ix.replaced.has(rx.id) && date === dateOf(stoppedAt)))) return false
+    const before = slotBefore(ix, rx, date, time)
+    return before ? before === 'open' : !rxBeforeCreated(rx, due)
+  })
+}
+
 export interface NurseTask {
   key: string
   rx: Prescription
@@ -280,25 +336,19 @@ export interface NurseTask {
 
 /** Statsionar bemorlarning shu kundagi vazifalari (vaqt bo'yicha). [stayId] — faqat bitta bemorniki. */
 export function tasksForDate(db: Db, date: ISODate, now: Date = new Date(nowMs()), stayId?: ID): NurseTask[] {
-  const marks = new Map(db.taskMarks.map((m) => [m.id, m]))
+  const ix = rxIndex(db)
   const tasks: NurseTask[] = []
   for (const rx of db.prescriptions) {
     if (!rx.stayId || (stayId && rx.stayId !== stayId)) continue
     const stay = db.stays.find((s) => s.id === rx.stayId)
     if (!stay) continue
-    // chiqarilgan bemor: chiqqan kundan keyingi vazifalar yo'q
-    if (stay.dischargedAt && date > dateOf(stay.dischargedAt)) continue
-    if (date < dateOf(stay.admittedAt)) continue
-    if (!rxDates(rx).includes(date)) continue
+    const times = rxTimesOn(ix, rx, stay, date)
+    if (!times.length) continue
     const loc = stayLocation(db, stay)
-    for (const time of rx.times) {
+    for (const time of times) {
       const due = atTime(date, time)
-      // to'xtatilgan kuni — to'xtatilgandan keyingi vaqtlar yo'q
-      if (rx.status === 'stopped' && rx.stoppedAt && due > new Date(rx.stoppedAt)) continue
-      if (stay.dischargedAt && due > new Date(stay.dischargedAt)) continue
       const key = taskKey(rx.id, date, time)
-      const mark = marks.get(key)
-      if (!mark && rxBeforeCreated(rx, due)) continue
+      const mark = ix.marks.get(key)
       tasks.push({
         key,
         rx,
@@ -337,6 +387,99 @@ export function taskStats(tasks: NurseTask[]): TaskStats {
     }
   }
   return s
+}
+
+/**
+ * Bugungi vaqtlar — formadagi ogohlantirish uchun: `given` — dori berilgani, `was` — tahrirgacha belgilanmay turgani,
+ * `today` — tahrirdan keyin beriladigani.
+ */
+export interface RxEditToday {
+  given: string[]
+  was: string[]
+  today: string[]
+}
+
+/** Tayinlov tahriri nimaga olib keladi (`planRxEdit`). */
+export type RxEditPlan =
+  /** joyida o'zgaradi; `createdAt` hozirgi payt bo'lsa — endi qo'shilgan, lekin o'tib ketgan soat «kechikkan» bo'lib chiqmaydi */
+  | ({ kind: 'update'; createdAt: ISODateTime } & RxEditToday)
+  /** eskisi hozir to'xtab, tarixda qoladi; o'rniga yangisi ochiladi: `startDate` dan `days` kun */
+  | ({ kind: 'replace'; startDate: ISODate; days: number } & RxEditToday)
+  /** tanlangan kunlar o'tib ketgan yoki belgilangan kundan oldin tugaydi: kamida `min` kun kerak */
+  | { kind: 'days'; min: number }
+
+/** Davolashning o'zi bir xilmi (dori, doza, usul, vaqtlar, boshlanish sanasi) — izoh va kunlar soni hisobga olinmaydi. */
+export function sameTreatment(a: Prescription, b: Prescription): boolean {
+  const key = (r: Prescription) => JSON.stringify([r.drug, r.dose, r.route, [...r.times].sort(), r.startDate])
+  return key(a) === key(b)
+}
+
+/**
+ * Tayinlovni tahrirlash qoidasi: server shu bo'yicha saqlaydi, forma oldindan ko'rsatadi. Hamshira belgilari va o'tgan
+ * kunlarda nima tayinlangani o'zgarib qolmaydi:
+ *   - izoh va kunlar soni — joyida (belgilangan kundan oldin tugatib bo'lmaydi);
+ *   - dori, doza, usul, vaqtlar, boshlanish sanasi — boshlanmagan bo'lsa joyida; boshlangan bo'lsa (belgi qo'yilgan yoki
+ *     o'tgan kunlarda vazifasi bo'lgan) — eskisi tarixda qoladi, yangisi qolgan kunlarga ochiladi;
+ *   - ambulator retsept ([stay] yo'q) — doim joyida.
+ * Bitta davolashning doim bitta amaldagi versiyasi bor: yangisi ochilsa, eskisi albatta to'xtaydi (ikkalasi bir kunda
+ * chiqib, dori ikki marta berilmasin).
+ * [next] — shu tayinlovning o'zi, yangi maydonlari bilan (id, createdAt — eskisiniki).
+ */
+export function planRxEdit(db: Pick<Db, 'prescriptions' | 'taskMarks'>, stay: Stay | undefined, rx: Prescription, next: Prescription, now: Date): RxEditPlan {
+  if (!stay) return { kind: 'update', createdAt: rx.createdAt, given: [], was: [], today: [] }
+  const today = toISODate(now)
+  const at = now.toISOString()
+  const end = rxEndDate(next)
+  const list = db.prescriptions.filter((r) => r.stayId === stay.id)
+  const ids = new Set(list.map((r) => r.id))
+  const taskMarks = db.taskMarks.filter((m) => ids.has(m.prescriptionId))
+  const marks = taskMarks.filter((m) => m.prescriptionId === rx.id)
+  const ix = rxIndex({ prescriptions: list, taskMarks })
+  /** shu tayinlov o'rnida [rows] bo'lsa */
+  const after = (...rows: Prescription[]) => rxIndex({ prescriptions: [...list.filter((r) => r.id !== rx.id), ...rows], taskMarks })
+  const open = (i: RxIndex, r: Prescription) => rxTimesOn(i, r, stay, today).filter((t) => !i.marks.has(taskKey(r.id, today, t)))
+
+  const given = new Set<string>()
+  for (let r: Prescription | undefined = rx; r; r = r.replacesId && dateOf(r.createdAt) === today ? ix.rx.get(r.replacesId) : undefined)
+    for (const m of taskMarks) if (m.prescriptionId === r.id && m.date === today && m.status === 'done') given.add(m.time)
+  const day = { given: [...given].sort(), was: open(ix, rx) }
+
+  const same = sameTreatment(rx, next)
+  if (same) {
+    const last = marks.reduce((d, m) => (m.date > d ? m.date : d), '')
+    if (end < last) return { kind: 'days', min: diffDays(next.startDate, last) + 1 }
+    // tugagan kursni uzaytirish — pastda: o'tib ketgan kunlar «bajarilmagan» bo'lib qolmasin
+    if (next.days <= rx.days || rxEndDate(rx) >= today) return { kind: 'update', createdAt: rx.createdAt, ...day, today: open(after(next), next) }
+  }
+
+  // o'rniga yangisi ochilsa: bugundan (yoki kelajakdagi boshlanish sanasidan) kursning oxirigacha
+  const startDate = next.startDate > today ? next.startDate : today
+  const days = Math.max(1, diffDays(startDate, end) + 1)
+  const old: Prescription = { ...rx, status: 'stopped', stoppedAt: at }
+  const fresh: Prescription = { ...next, id: `${rx.id}+`, createdAt: at, startDate, days, replacesId: rx.id }
+  const times = rxTimesOn(after(old, fresh), fresh, stay, today)
+  // bugunga vazifa qolmagan bo'lsa — kurs kamida ertagacha davom etishi kerak
+  const minEnd = times.length ? today : addDays(today, 1)
+  if (end < minEnd) return { kind: 'days', min: diffDays(next.startDate, minEnd) + 1 }
+
+  // joyida o'zgarsa — o'tgan kunlardagi vazifalar o'sha-o'sha, bugungilari esa yangisidagidek bo'lsin
+  const past = (i: RxIndex, r: Prescription) =>
+    rxDates(r)
+      .filter((d) => d < today)
+      .flatMap((d) => rxTimesOn(i, r, stay, d).map((t) => `${d} ${t}`))
+      .join()
+  const prev = rx.replacesId ? ix.rx.get(rx.replacesId) : undefined
+  const history = past(ix, rx)
+  const started = marks.length > 0 || history !== ''
+  if (same || !started) {
+    for (const createdAt of started ? [rx.createdAt] : [rx.createdAt, at]) {
+      const r: Prescription = { ...next, createdAt }
+      const i = after(r)
+      const kept = past(i, r) === history && (!prev || past(i, prev) === past(ix, prev))
+      if (kept && rxTimesOn(i, r, stay, today).join() === times.join()) return { kind: 'update', createdAt, ...day, today: times }
+    }
+  }
+  return { kind: 'replace', startDate, days, ...day, today: times }
 }
 
 /** Hamshiraning ochiq smenasi. */

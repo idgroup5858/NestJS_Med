@@ -161,6 +161,7 @@ export class PrescriptionRow extends RowBase {
   @col.text(true) note: string | null;
   @col.code(10) status: string;
   @col.time(true) stoppedAt: Date | null;
+  @col.ref(true) replacesId: string | null;
 }
 
 /** id = `${prescriptionId}|${date}|${time}` */

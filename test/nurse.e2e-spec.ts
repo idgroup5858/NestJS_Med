@@ -244,6 +244,90 @@ describe('nurse', () => {
     });
   });
 
+  /** The slot rules themselves (times of day, several edits, days left) — `src/common/rx-edit.spec.ts`. */
+  describe('a prescription edited by the doctor (PATCH /api/prescriptions/:id)', () => {
+    const edit = (id: string, patch: object) => doc1.patch(`/api/prescriptions/${id}`, { patch });
+    const mark = (rxId: string, time: string, status = 'done') => nurse1.post('/api/nurse/tasks', { rxId, date: todayISO(), time, status });
+
+    beforeAll(async () => {
+      await ok(nurse1.post('/api/nurse/shift/open'), 201);
+    });
+
+    it('started: the old one is stopped with its marks, a new one is opened; a given dose cannot be given twice', async () => {
+      const { stay, rx } = await stayWithRx();
+      await ok(mark(rx.id, '08:00'), 201);
+      const { result, patch } = await t.cmd<Prescription>(() => edit(rx.id, { dose: '2 g' }), 200);
+      expect(result).toEqual({ ...rx, id: expect.stringMatching(/^rx/), dose: '2 g', createdAt: expect.any(String), replacesId: rx.id });
+      expect(result.id).not.toBe(rx.id);
+      expect(Object.keys(patch.upsert ?? {})).toEqual(['prescriptions']);
+      expect(patch.remove).toBeUndefined();
+      expect(upsertedRow(patch, 'prescriptions', result.id)).toEqual(result);
+      expect(upsertedRow(patch, 'prescriptions', rx.id)).toEqual({ ...rx, status: 'stopped', stoppedAt: result.createdAt });
+      expect((await t.db()).prescriptions.filter((r) => r.stayId === stay.id)).toHaveLength(2);
+
+      // 08:00 was given — it is not offered again; 20:00 belongs to the new one only
+      await t.rejects(() => mark(result.id, '08:00'), 404, 'not_found', 'Vazifa');
+      await t.rejects(() => mark(rx.id, '20:00'), 404, 'not_found', 'Vazifa');
+      await t.cmd(() => mark(result.id, '20:00'), 201);
+      // the old one is history now
+      await t.rejects(() => edit(rx.id, { dose: '3 g' }), 409, 'rx_stopped');
+      // "stopped" would be untrue: the drug goes on in the new one
+      await t.rejects(() => doc1.post(`/api/prescriptions/${rx.id}/stop`), 409, 'rx_stopped');
+    });
+
+    it('the nurse undoes a wrong mark after the edit: the dose can be marked in the new one', async () => {
+      const { rx } = await stayWithRx();
+      await ok(mark(rx.id, '08:00'), 201);
+      const fresh = (await ok(edit(rx.id, { route: 'oral' }), 200)).result as Prescription;
+      await t.rejects(() => mark(fresh.id, '08:00'), 404, 'not_found', 'Vazifa');
+      await ok(nurse1.delete(taskPath(`${rx.id}|${todayISO()}|08:00`)), 200);
+      await t.cmd(() => mark(fresh.id, '08:00'), 201);
+      await t.rejects(() => mark(rx.id, '08:00'), 404, 'not_found', 'Vazifa');
+    });
+
+    it('note and days of a started prescription change in place', async () => {
+      const { rx } = await stayWithRx();
+      await ok(mark(rx.id, '08:00'), 201);
+      const { result, patch } = await t.cmd<Prescription>(() => edit(rx.id, { note: 'sekin', days: 2 }), 200);
+      expect(result).toEqual({ ...rx, note: 'sekin', days: 2 });
+      expect(patch.upsert).toEqual({ prescriptions: [result] });
+      await t.cmd(() => mark(rx.id, '20:00'), 201);
+    });
+
+    it('starts tomorrow, then today after all: one version at a time, the given dose is never offered again', async () => {
+      const today = todayISO();
+      const { rx } = await stayWithRx();
+      await ok(mark(rx.id, '08:00'), 201);
+      const { result, patch } = await t.cmd<Prescription>(() => edit(rx.id, { dose: '2 g', startDate: addDays(today, 1), days: 3 }), 200);
+      expect(result).toEqual({ ...rx, id: expect.any(String), dose: '2 g', startDate: addDays(today, 1), days: 3, createdAt: expect.any(String), replacesId: rx.id });
+      expect(upsertedRow(patch, 'prescriptions', rx.id)).toEqual({ ...rx, status: 'stopped', stoppedAt: result.createdAt });
+      await t.rejects(() => mark(result.id, '20:00'), 404, 'not_found', 'Vazifa');
+
+      const back = await t.cmd<Prescription>(() => edit(result.id, { startDate: today }), 200);
+      expect(back.result).toEqual({ ...result, startDate: today });
+      await t.rejects(() => mark(result.id, '08:00'), 404, 'not_found', 'Vazifa');
+      await t.rejects(() => mark(rx.id, '20:00'), 404, 'not_found', 'Vazifa');
+      await t.cmd(() => mark(result.id, '20:00'), 201);
+    });
+
+    it('409 rx_days when everything of the last day is already given', async () => {
+      const { rx } = await stayWithRx();
+      await ok(mark(rx.id, '08:00'), 201);
+      await ok(mark(rx.id, '20:00'), 201);
+      await t.rejects(() => edit(rx.id, { dose: '2 g', days: 1 }), 409, 'rx_days', 'days >= 2');
+      const { result } = await t.cmd<Prescription>(() => edit(rx.id, { dose: '2 g', days: 2 }), 200);
+      expect(result).toMatchObject({ startDate: todayISO(), days: 2, replacesId: rx.id });
+    });
+
+    it('a mark sent before the prescription was stopped stays valid: given early, then stopped', async () => {
+      const { rx } = await stayWithRx();
+      await ok(mark(rx.id, '20:00'), 201);
+      await ok(doc1.post(`/api/prescriptions/${rx.id}/stop`), 201);
+      // still the nurse's own mark of today: may be corrected
+      await t.cmd(() => mark(rx.id, '20:00', 'refused'), 201);
+    });
+  });
+
   describe('DELETE /api/nurse/tasks/:key', () => {
     let rx: Prescription;
 

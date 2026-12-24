@@ -1,12 +1,22 @@
 import { Injectable } from '@nestjs/common';
+import { In, type EntityManager } from 'typeorm';
 import { fail } from '../common/errors';
-import { currentBed, roomRate } from '../domain/clinic';
-import { nowISO } from '../domain/dates';
+import { currentBed, planRxEdit, roomRate, sameTreatment } from '../domain/clinic';
+import { nowISO, nowMs } from '../domain/dates';
 import type { CommandResponse } from '../domain/api';
-import type { AdmitInput, DiaryInput, DischargeInput, MoveBedInput, PatchBody, PrescriptionInput, VisitPatch } from '../domain/inputs';
+import type {
+  AdmitInput,
+  DiaryInput,
+  DischargeInput,
+  MoveBedInput,
+  PatchBody,
+  PrescriptionInput,
+  PrescriptionPatch,
+  VisitPatch,
+} from '../domain/inputs';
 import type { Db, ID, Prescription, Room, Staff, Stay, StayNote, Visit } from '../domain/types';
-import { StoreService } from '../store/store.service';
-import { applyPatch, assertVisitWork, bedTaken, need, plain } from './rules';
+import { StoreService, type Scope } from '../store/store.service';
+import { applyPatch, assertVisitWork, bedTaken, need, plain, stayRx } from './rules';
 
 /** Palata faol va o'rin raqami 1..sig'im oralig'ida. */
 function usableRoom(d: Db, roomId: ID, bed: number): Room {
@@ -272,12 +282,75 @@ export class DoctorService {
     );
   }
 
-  stopPrescription(me: Staff, id: ID): Promise<CommandResponse<null>> {
-    return this.store.run(me, { prescriptions: { ids: [id] } }, (d) => {
+  /**
+   * Tayinlovni tahrirlash (`planRxEdit` — forma ham shu qoida bilan oldindan ko'rsatadi): boshlanmagani joyida o'zgaradi;
+   * boshlangani (belgi qo'yilgan) — to'xtab, belgilari bilan tarixda qoladi, o'rniga yangisi ochiladi. Bajarilgan ish
+   * o'zgarib qolmaydi va bugun belgilangan vaqt ikkinchi marta chiqmaydi. Javob — amaldagi tayinlov (o'zi yoki yangisi).
+   */
+  editPrescription(me: Staff, id: ID, body: PatchBody<PrescriptionPatch>): Promise<CommandResponse<Prescription>> {
+    const scope = async (em: EntityManager): Promise<Scope> => {
+      const { stayId, ids } = await stayRx(em, id);
+      return {
+        prescriptions: { ids },
+        taskMarks: { where: { prescriptionId: In(ids) } },
+        stays: { ids: stayId ? [stayId] : [] },
+      };
+    };
+    return this.store.run(me, scope, (d, ctx) => {
       const rx = need(
         d.prescriptions.find((x) => x.id === id),
         'Tayinlov',
       );
+      const stay = rx.stayId
+        ? need(
+            d.stays.find((s) => s.id === rx.stayId),
+            'Statsionar',
+          )
+        : undefined;
+      if (stay && stay.status !== 'active') fail('stay_closed');
+      if (rx.status === 'stopped') fail('rx_stopped');
+
+      const next: Prescription = { ...rx };
+      applyPatch(next, plain(body.patch), body.unset);
+      next.drug = next.drug.trim();
+      if (!next.drug) fail('invalid_input', 'drug');
+      next.times = [...new Set(next.times)].sort();
+      next.note = next.note?.trim() || undefined;
+
+      const now = new Date(nowMs());
+      const plan = planRxEdit(d, stay, rx, next, now);
+      if (plan.kind === 'days') fail('rx_days', `days >= ${plan.min}`);
+      // hamshira savol bilan kimga murojaat qilsin: davolashni o'zgartirgan vrach (admin tuzatsa — vrach o'sha-o'sha)
+      const doctorId = me.role === 'doctor' ? me.id : rx.doctorId;
+      if (plan.kind === 'update') {
+        if (!sameTreatment(rx, next)) next.doctorId = doctorId;
+        return Object.assign(rx, next, { createdAt: plan.createdAt });
+      }
+      const at = now.toISOString();
+      const fresh: Prescription = {
+        ...next,
+        id: ctx.uid('rx'),
+        doctorId,
+        createdAt: at,
+        startDate: plan.startDate,
+        days: plan.days,
+        replacesId: rx.id,
+      };
+      rx.status = 'stopped';
+      rx.stoppedAt = at;
+      d.prescriptions.push(fresh);
+      return fresh;
+    });
+  }
+
+  stopPrescription(me: Staff, id: ID): Promise<CommandResponse<null>> {
+    return this.store.run(me, { prescriptions: { where: [{ id }, { replacesId: id }] } }, (d) => {
+      const rx = need(
+        d.prescriptions.find((x) => x.id === id),
+        'Tayinlov',
+      );
+      // orada tahrirlangan: dori yangi tayinlovda davom etyapti — «to'xtatildi» deb bo'lmaydi
+      if (d.prescriptions.some((x) => x.replacesId === id)) fail('rx_stopped');
       if (rx.status === 'stopped') return null;
       rx.status = 'stopped';
       rx.stoppedAt = nowISO();

@@ -1,5 +1,6 @@
-import { And, IsNull, LessThan, MoreThanOrEqual } from 'typeorm';
+import { And, IsNull, LessThan, MoreThanOrEqual, type EntityManager } from 'typeorm';
 import { fail } from '../common/errors';
+import { PrescriptionRow } from '../database/entities';
 import { categoryExecutor, isBuiltinCategory } from '../domain/categories';
 import { currentBed } from '../domain/clinic';
 import { addDays, parseISODate } from '../domain/dates';
@@ -53,6 +54,17 @@ export function createdBetween(from: ISODate, to: ISODate) {
 
 /** Hamshiraning ochiq smenasi (scope uchun). */
 export const openShiftOf = (nurseId: ID) => ({ where: { nurseId, closedAt: IsNull() } });
+
+/**
+ * Tayinlov va shu bemorning qolgan statsionar tayinlovlari (scope uchun): tahrirlangan kuni vazifalar eski va yangi
+ * tayinlovga bo'linadi (`rxTimesOn`) — bittasining o'zi bilan ro'yxat noto'g'ri chiqadi.
+ */
+export async function stayRx(em: EntityManager, rxId: ID): Promise<{ stayId?: ID; ids: ID[] }> {
+  const stayId = (await em.findOneBy(PrescriptionRow, { id: rxId }))?.stayId;
+  if (!stayId) return { ids: [rxId] };
+  const rows = await em.find(PrescriptionRow, { select: { id: true }, where: { stayId } });
+  return { stayId, ids: rows.map((r) => r.id) };
+}
 
 /**
  * Qisman yangilash: `patch` dagi maydonlar yoziladi, `unset` dagilar (faqat ixtiyoriylari — DTO tekshiradi)

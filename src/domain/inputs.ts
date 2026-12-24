@@ -57,6 +57,7 @@ export function patientSourceProblem(p: Pick<Patient, 'source' | 'sourceNote'>):
 export const PATIENT_UNSET = ['middleName', 'bloodGroup', 'rh', 'allergies', 'workplace', 'note', 'source', 'sourceNote'] as const satisfies readonly (keyof PatientInput)[]
 /** `diagnoses` — majburiy (bo'sh ro'yxat bo'lishi mumkin). */
 export const VISIT_UNSET = ['complaints', 'anamnesis', 'examination', 'vitals', 'recommendations', 'nextVisitDate'] as const satisfies readonly (keyof VisitPatch)[]
+export const PRESCRIPTION_UNSET = ['note'] as const satisfies readonly (keyof PrescriptionPatch)[]
 export const SETTINGS_UNSET = ['defaultReferralPercent', 'referralPercents', 'maxDiscountPercent'] as const satisfies readonly (keyof ClinicSettings)[]
 
 export interface CreateVisitInput {
@@ -135,7 +136,10 @@ export interface DischargeInput {
 }
 
 /** Tayinlov: vrach (`doctorId`) — tokendan. */
-export type PrescriptionInput = Omit<Prescription, 'id' | 'createdAt' | 'status' | 'stoppedAt' | 'doctorId'>
+export type PrescriptionInput = Omit<Prescription, 'id' | 'createdAt' | 'status' | 'stoppedAt' | 'replacesId' | 'doctorId'>
+
+/** Tayinlovni tahrirlash: joyida o'zgaradimi yoki (boshlangan bo'lsa) o'rniga yangisi ochiladimi — `planRxEdit`. */
+export type PrescriptionPatch = Partial<Pick<Prescription, 'drug' | 'dose' | 'route' | 'times' | 'startDate' | 'days' | 'note'>>
 
 export interface CloseShiftInput {
   note?: string

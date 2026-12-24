@@ -15,7 +15,8 @@ tokensiz.
 Pastdagi jadvalda "→" dan keyin `result` yozilgan (yozilmagan bo'lsa — `null`).
 
 **Qisman yangilash:** `{ patch: {...}, unset?: ["maydon"] }` — `unset` dagi maydonlar bo'shatiladi (faqat ruxsat
-etilganlari: bemorda `PATIENT_UNSET`, qabulda `VISIT_UNSET`, sozlamalarda `SETTINGS_UNSET`).
+etilganlari: bemorda `PATIENT_UNSET`, qabulda `VISIT_UNSET`, tayinlovda `PRESCRIPTION_UNSET`, sozlamalarda
+`SETTINGS_UNSET`).
 
 **Xato javobi:** `{ statusCode, code, message, text: { uz, ru }, detail? }`. `code` — mashina uchun, `text` —
 foydalanuvchiga (tanlangan tilda), `message` — o'zbekcha. Validatsiya xatosi — `invalid_input` (`detail`:
@@ -79,7 +80,8 @@ yuborgan summaga ishonilmaydi; xodimlar ulushi — oylik yopilganda (`payrollMon
 | `POST /stays/:id/exams` | V, A | `{ text }` — bo'lim shifokorlarining ko'rigi (tekshirish va davolash rejasi) |
 | `POST /stays/:id/discharge` | V, A | `{ finalDiagnosis, outcome }` — faol tayinlovlar to'xtatiladi |
 | `POST /prescriptions` | V, A | `{ patientId, stayId?, visitId?, drug, dose, route, times: ["08:00", "20:00"], startDate, days, note? }` → `Prescription` — statsionar bo'lsa faol va shu bemorniki (`stay_closed`, `wrong_patient`) |
-| `POST /prescriptions/:id/stop` | V, A | tayinlovni to'xtatish |
+| `PATCH /prescriptions/:id` | V, A | `{ patch: { drug?, dose?, route?, times?, startDate?, days?, note? }, unset?: ["note"] }` → `Prescription` — tayinlovni tahrirlash (qoida — `planRxEdit`, `src/domain/clinic.ts`). Odatda joyida o'zgaradi. Boshlangan tayinlovda dori, doza, usul, vaqt yoki boshlanish sanasi o'zgarsa (yoki tugagan kurs uzaytirilsa) — eskisi shu payt to'xtab, tarixda qoladi, `result` — qolgan kunlarga ochilgan yangisi (`replacesId` — eskisining `id` si; bugun belgilangan vaqt unda qayta chiqmaydi). Shuning uchun keyin doim `result` dagi `id` bilan ishlang. `stay_closed`, `rx_stopped`, `rx_days` (kunlar belgilangan yoki bugungi kungacha yetmaydi, `detail`: `days >= N`) |
+| `POST /prescriptions/:id/stop` | V, A | tayinlovni to'xtatish. Orada tahrirlanib, o'rniga yangisi ochilgan bo'lsa — `rx_stopped` |
 | `GET /icd10?q=&limit=` | X | MKB-10 (to'liq ro'yxat, nomlari rus tilida) bo'yicha qidiruv → `{ items: [{ code, name }] }`. `q` — 1…100 belgi (kod yoki so'z: `I10`, `i10`, `Ш10`, `гиперт`), `limit` — 1…50 (standart 20). Tartib: aynan kod, kod boshi, so'z boshlari, matn ichida. Bo'sh / uzun `q` — `invalid_input` |
 
 ## Ijrochilar (laboratoriya, UZI/EKG, fizio, massaj, qo'shimcha toifalar)
@@ -231,10 +233,10 @@ holat — `src/data/db.ts`).
 | `components/layout/DataGate` | `GET /snapshot`, socket |
 | `ReceptionPage`, `PatientFormModal` | `/patients`, `/visits`, `/orders` |
 | `CashierPage`, `InpatientsPage` | `POST /payments`, `POST /stays/:id/settle` |
-| `VisitPage`, `DoctorQueuePage`, `AdmitModal`, `PrescriptionForm` | `/visits/:id/*`, `/stays`, `/prescriptions` |
+| `VisitPage`, `DoctorQueuePage`, `AdmitModal`, `PrescriptionForm` | `/visits/:id/*`, `/stays`, `/prescriptions`, `/prescriptions/:id` |
 | `IcdPicker` (tashxis tanlash) | `GET /icd10` |
 | `components/layout/DataGate` (`app/clock.ts`) | `GET /health` — kompyuter soati tekshiruvi |
-| `StayPage` | `/stays/:id/*`, `/prescriptions/:id/stop` |
+| `StayPage` | `/stays/:id/*`, `/prescriptions/:id`, `/prescriptions/:id/stop` |
 | `NurseTasksPage`, `ShiftCard`, `TaskCard` | `/nurse/*` |
 | `NurseControlPage` (katta hamshira) | `/head-nurse/*`, `PUT /staff/:id` |
 | `StockPage` (Sklad), `ServiceModal` (sarf me'yori) | `/stock/*`, `PUT /catalog/services/:id` |

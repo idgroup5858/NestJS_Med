@@ -165,6 +165,11 @@ export type ErrorCode =
   | 'room_inactive'
   /** bemor yotgan palatani nofaol qilish yoki o'rinlar sonini band o'rindan kam qilish */
   | 'room_occupied'
+  // tayinlovni tahrirlash
+  /** to'xtatilgan (yoki boshqa xodim tahrirlagan — o'rniga yangisi ochilgan) */
+  | 'rx_stopped'
+  /** tanlangan kunlar o'tib ketgan yoki belgilangan kundan oldin tugaydi */
+  | 'rx_days'
   // hamshira
   | 'shift_required'
   | 'task_date'

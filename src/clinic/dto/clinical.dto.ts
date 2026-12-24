@@ -21,6 +21,7 @@ import { ID_PATTERN, TIME_PATTERN, keysMatch } from '../../common/dto';
 import {
   PATIENT_SOURCES,
   PATIENT_UNSET,
+  PRESCRIPTION_UNSET,
   VISIT_UNSET,
   type AdmitInput,
   type CloseShiftInput,
@@ -36,6 +37,7 @@ import {
   type PatientInput,
   type PayInput,
   type PrescriptionInput,
+  type PrescriptionPatch,
   type ProtocolResultInput,
   type SessionInput,
   type SettleStayInput,
@@ -489,6 +491,56 @@ export class PrescriptionDto {
   note?: string;
 }
 keysMatch<PrescriptionDto, PrescriptionInput>(true);
+
+export class PrescriptionPatchDto {
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(300)
+  drug?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  dose?: string;
+
+  @IsOptional()
+  @IsIn(['oral', 'im', 'iv', 'drip', 'sc', 'topical', 'inhalation', 'procedure'])
+  route?: PrescriptionPatch['route'];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(24)
+  @Matches(TIME_PATTERN, { each: true })
+  times?: string[];
+
+  @IsOptional()
+  @IsCalendarDate()
+  startDate?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(365)
+  days?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  note?: string;
+}
+keysMatch<PrescriptionPatchDto, PrescriptionPatch>(true);
+
+export class PrescriptionPatchBody {
+  @Nested(() => PrescriptionPatchDto)
+  patch: PrescriptionPatchDto;
+
+  @IsOptional()
+  @IsArray()
+  @IsIn(PRESCRIPTION_UNSET, { each: true })
+  unset?: (typeof PRESCRIPTION_UNSET)[number][];
+}
 
 // ─────────────────────────── hamshira ───────────────────────────
 

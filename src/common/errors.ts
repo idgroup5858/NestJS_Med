@@ -40,6 +40,8 @@ const STATUS: Partial<Record<ErrorCode, HttpStatus>> = {
   stay_closed: HttpStatus.CONFLICT,
   room_inactive: HttpStatus.CONFLICT,
   room_occupied: HttpStatus.CONFLICT,
+  rx_stopped: HttpStatus.CONFLICT,
+  rx_days: HttpStatus.CONFLICT,
   shift_required: HttpStatus.CONFLICT,
   task_date: HttpStatus.CONFLICT,
   task_marked: HttpStatus.CONFLICT,
@@ -116,6 +118,14 @@ export const MESSAGES: Record<ErrorCode, LText> = {
   room_occupied: {
     uz: "Palatada bemor yotibdi — nofaol qilish yoki o'rinlar sonini kamaytirishdan oldin uni boshqa o'ringa o'tkazing yoki chiqaring",
     ru: 'В палате лежит пациент — переведите или выпишите его, прежде чем деактивировать палату или уменьшать число коек',
+  },
+  rx_stopped: {
+    uz: "Bu tayinlov to'xtatilgan yoki boshqa xodim uni o'zgartirgan — ro'yxatni tekshiring",
+    ru: 'Это назначение отменено или уже изменено другим сотрудником — проверьте список',
+  },
+  rx_days: {
+    uz: "Tanlangan kunlar o'tib ketgan yoki hamshira ularni belgilab bo'lgan — kunlar sonini ko'paytiring (hozir tugatish uchun — «To'xtatish»)",
+    ru: 'Выбранные дни уже прошли или отмечены медсестрой — увеличьте число дней (чтобы закончить сейчас — «Отменить»)',
   },
   shift_required: { uz: 'Avval smenani oching', ru: 'Сначала откройте смену' },
   task_date: { uz: 'Faqat bugungi vazifalarni belgilash mumkin', ru: 'Отмечать можно только сегодняшние задачи' },

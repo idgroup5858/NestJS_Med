@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import type { EntityManager } from 'typeorm';
+import { In, type EntityManager } from 'typeorm';
 import { fail } from '../common/errors';
-import { PrescriptionRow } from '../database/entities';
 import { FaceIdService } from '../faceid/faceid.service';
 import { openShift, taskKey, tasksForDate } from '../domain/clinic';
 import { nowISO, todayISO } from '../domain/dates';
@@ -9,7 +8,7 @@ import type { CommandResponse } from '../domain/api';
 import type { CloseShiftInput, MarkTaskInput } from '../domain/inputs';
 import type { NurseShift, Staff, TaskMark } from '../domain/types';
 import { StoreService, type Scope } from '../store/store.service';
-import { need, openShiftOf } from './rules';
+import { need, openShiftOf, stayRx } from './rules';
 
 /**
  * Hamshira: smena va vazifa belgilari (vazifalar tayinlovdan hosil bo'ladi, faqat belgilari saqlanadi). FaceID yoqilgan
@@ -46,19 +45,19 @@ export class NurseService {
 
   /**
    * Vazifani belgilash: smena ochiq, faqat bugungi va haqiqatan mavjud vazifa (hamshira ekranidagi ro'yxat bilan bir
-   * xil qoida — `tasksForDate`: tayinlov shu kunda amalda, to'xtatilmagan, bemor chiqarilmagan). Boshqa hamshira
-   * belgilagan vazifa qayta belgilanmaydi (bir vaqtda ikki hamshira bossa — ikkinchisiga xabar). Bajargan — so'rov
-   * yuborgan hamshira.
+   * xil qoida — `tasksForDate`: tayinlov shu kunda amalda, to'xtatilmagan, bemor chiqarilmagan; tahrirlangan bo'lsa —
+   * eskisi bo'yicha berilgan doza yangisida yo'q). Boshqa hamshira belgilagan vazifa qayta belgilanmaydi (bir vaqtda
+   * ikki hamshira bossa — ikkinchisiga xabar). Bajargan — so'rov yuborgan hamshira.
    */
   markTask(me: Staff, input: MarkTaskInput): Promise<CommandResponse<TaskMark>> {
     const id = taskKey(input.rxId, input.date, input.time);
     const scope = async (em: EntityManager): Promise<Scope> => {
-      const rx = await em.findOneBy(PrescriptionRow, { id: input.rxId });
+      const { stayId, ids } = await stayRx(em, input.rxId);
       return {
         shifts: openShiftOf(me.id),
-        taskMarks: { ids: [id] },
-        prescriptions: { ids: [input.rxId] },
-        stays: { ids: rx?.stayId ? [rx.stayId] : [] },
+        taskMarks: { where: { prescriptionId: In(ids), date: input.date } },
+        prescriptions: { ids },
+        stays: { ids: stayId ? [stayId] : [] },
         // vazifa ro'yxati bemor ismini ham oladi — bu yerda kerak emas
         patients: 'none',
       };

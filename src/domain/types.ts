@@ -585,6 +585,8 @@ export interface Prescription {
   note?: string
   status: 'active' | 'stopped'
   stoppedAt?: ISODateTime
+  /** boshlangan tayinlov tahrirlangan: shu (to'xtatilib, tarixda qolgan) tayinlov o'rniga yozilgan — `planRxEdit` */
+  replacesId?: ID
 }
 
 /** done — bajarildi (ukol qilindi / ichildi / muolaja qilindi), refused — bemor rad etdi, skipped — o'tkazildi (izoh bilan) */
