@@ -8,6 +8,7 @@ import { AuthModule } from './auth/auth.module';
 import { Public } from './auth/decorators';
 import { ClinicModule } from './clinic/clinic.module';
 import { DatabaseModule } from './database/database.module';
+import { DevicesModule } from './devices/devices.module';
 import { FaceIdModule } from './faceid/faceid.module';
 import { Icd10Module } from './icd10/icd10.module';
 import { RealtimeModule } from './realtime/realtime.module';
@@ -55,6 +56,8 @@ function uiModule(): DynamicModule[] {
     ClinicModule,
     Icd10Module,
     SeedModule,
+    // «Apparatlar» (EKG / UZI ulash) — alohida, olib tashlash oson
+    DevicesModule,
     ...uiModule(),
   ],
   controllers: [HealthController, SnapshotController],

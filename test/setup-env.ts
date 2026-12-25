@@ -12,3 +12,5 @@ process.env.THROTTLE = 'off';
 process.env.DEMO = '1';
 // every test file seeds the demo data itself (helpers.createTestApp)
 process.env.SEED_ON_EMPTY = '0';
+// device receivers (FTP 21, DICOM 11112) must not start in tests — they would clash with a running dev server
+process.env.DEVICES = 'off';
