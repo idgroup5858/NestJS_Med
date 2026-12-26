@@ -16,7 +16,7 @@ describe('Apparatlar (EKG / UZI ulash)', () => {
     expect(state.enabled).toBe(false);
     expect(state.ekg.status.state).toBe('off');
     expect(state.uzi.status.state).toBe('off');
-    expect(state.ekg).toMatchObject({ port: 21, user: 'ekg' });
+    expect(state.ekg).toMatchObject({ port: 21, user: 'EDANDAT', passwordFromEnv: true });
     expect(state.uzi).toMatchObject({ port: 11112, aeTitle: 'VITAMED' });
     expect(state.ekg.password).toBeUndefined();
     expect(state.ekg.pasv).toBe('50000-50010');

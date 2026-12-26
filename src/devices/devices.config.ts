@@ -8,8 +8,8 @@ import { isAbsolute, join, resolve } from 'node:path';
  *   DEVICES=off               — qabul qiluvchilar ishga tushmaydi (testlar)
  *   DEVICES_DIR               — fayllar papkasi (standart: `device-files`, backend papkasida)
  *   DEVICES_FTP_PORT          — EKG FTP porti (standart 21: EDAN apparatida port sozlanmaydi)
- *   DEVICES_FTP_USER          — FTP login (standart `ekg`)
- *   DEVICES_FTP_PASSWORD      — FTP parol; berilmasa — yaratiladi va `<papka>/devices.json` da saqlanadi
+ *   DEVICES_FTP_USER          — FTP login (standart `EDANDAT`)
+ *   DEVICES_FTP_PASSWORD      — FTP parol (standart `EDANDAT`)
  *   DEVICES_FTP_PASV          — passiv portlar (standart `50000-50010`; firewall'da ochiq bo'lishi kerak)
  *   DEVICES_DICOM_PORT        — UZI DICOM porti (standart 11112)
  *   DEVICES_DICOM_AET         — serverning AE nomi (standart `VITAMED`)
@@ -23,6 +23,12 @@ export interface DevicesConfig {
   dicom: { port: number; aeTitle: string };
   allow: string[];
 }
+
+/**
+ * EDAN apparatidagi zavod login/paroli. Klinikadagi apparat ruscha, klaviaturasida lotin harfi yo'q — login/parol
+ * maydoniga faqat raqam yoziladi, shuning uchun server apparatga moslanadi (internetdan himoya — `DEVICES_ALLOW`).
+ */
+const EDAN_FTP_DEFAULT = 'EDANDAT';
 
 const intOf = (value: string | undefined, fallback: number, min = 0, max = 65535): number => {
   const n = Number(value);
@@ -40,8 +46,8 @@ export function devicesConfig(env: NodeJS.ProcessEnv = process.env): DevicesConf
     dir: isAbsolute(dir) ? dir : resolve(process.cwd(), dir),
     ftp: {
       port: intOf(env.DEVICES_FTP_PORT, 21),
-      user: env.DEVICES_FTP_USER?.trim() || 'ekg',
-      envPassword: env.DEVICES_FTP_PASSWORD?.trim() || undefined,
+      user: env.DEVICES_FTP_USER?.trim() || EDAN_FTP_DEFAULT,
+      envPassword: env.DEVICES_FTP_PASSWORD?.trim() || EDAN_FTP_DEFAULT,
       pasvMin,
       pasvMax,
       maxBytes: 50 * 1024 * 1024,
